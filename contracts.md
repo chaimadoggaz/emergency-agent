@@ -26,6 +26,11 @@
 - `Specialty(d,s)`
 - `Type(b,ICU|ER)`
 
+### Tension artérielle
+
+`bp` représente la tension systolique en mmHg. `LowBloodPressure(p)` est
+produit si `bp < 90`.
+
 ### État
 
 - `PatientWaiting(p)`
@@ -50,10 +55,27 @@
 - `RequiresICU(p)`
 - `RequiresSpecialist(p,s)`
 - `RequiresBed(p)`
+- `RequiresRoom(p,t)`
 
 ### Labels de risque
 
 Les labels exacts sont : `Low`, `Medium`, `High`, `Critical`.
+
+## Constantes autorisées
+
+### Spécialités
+
+`General`, `Cardiology`, `Pulmonology`, `Neurology`, `Surgery`,
+`Orthopedics`
+
+### Symptômes
+
+`ChestPain`, `ShortnessOfBreath`, `Fever`, `AbdominalPain`, `Headache`,
+`Dizziness`, `Trauma`
+
+### Types de salle
+
+`Exam`, `Radiology`
 
 ## Signatures partagées
 
@@ -141,7 +163,8 @@ validate_plan(plan, state) -> (ok, reason)
 
 Les champs attendus sont `patients` (`id`, `age`, `hr`, `bp`, `spo2`, `temp`,
 `resp_rate`, `symptoms`, `vitals_history`), `doctors` (`id`, `specialty`),
-`beds` (`id`, `type` avec `ICU|ER`), `equipment` et `rooms`.
+`beds` (`id`, `type` avec `ICU|ER`), `equipment` et `rooms` (`id`, `type`
+avec `Exam|Radiology`).
 
 ## Événements
 
@@ -157,6 +180,11 @@ contient `type`, `time` et `payload`.
 }
 ```
 
+Les payloads utilisent `patient` pour `NEW_PATIENT`, `patient_id` pour
+`VITALS_UPDATE` et `PATIENT_DISCHARGED`, et `resource` pour les changements de
+disponibilité. Une mise à jour des constantes contient `hr`, `bp` et `spo2`,
+avec `temp` et `resp_rate` optionnels.
+
 ## Règles v1
 
 ```text
@@ -168,6 +196,13 @@ HighRisk(x) -> RequiresUrgentEvaluation(x)
 CriticalRisk(x) -> RequiresUrgentEvaluation(x)
 CriticalRisk(x) -> RequiresICU(x)
 HasSymptom(x,ChestPain) -> RequiresSpecialist(x,Cardiology)
+HasSymptom(x,ShortnessOfBreath) -> RequiresSpecialist(x,Pulmonology)
+HasSymptom(x,Headache) -> RequiresSpecialist(x,Neurology)
+HasSymptom(x,Dizziness) -> RequiresSpecialist(x,Neurology)
+HasSymptom(x,AbdominalPain) -> RequiresSpecialist(x,Surgery)
+HasSymptom(x,Trauma) -> RequiresSpecialist(x,Orthopedics)
+HasSymptom(x,AbdominalPain) -> RequiresRoom(x,Exam)
+HasSymptom(x,Trauma) -> RequiresRoom(x,Radiology)
 ```
 
 En cas de divergence entre les prédictions ML et DL, la prédiction DL prime
