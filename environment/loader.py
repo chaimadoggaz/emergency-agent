@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Mapping
 
 from .models import Bed, Doctor, Equipment, Nurse, Patient, Room, State
 
@@ -11,7 +11,11 @@ def load_scenario(path: str) -> State:
     """Charge un scénario JSON et construit un état initial."""
     with Path(path).open("r", encoding="utf-8") as scenario_file:
         data: Dict[str, Any] = json.load(scenario_file)
+    return load_scenario_data(data)
 
+
+def load_scenario_data(data: Mapping[str, Any]) -> State:
+    """Construit un état à partir d'un objet scénario déjà décodé."""
     patients = {
         item["id"]: Patient(
             id=item["id"],
