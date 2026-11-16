@@ -21,7 +21,3 @@ build/
 .vscode/
 .idea/
 .DS_Store
-
-# Generated model artifacts
-*.joblib
-*.pt
