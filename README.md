@@ -10,19 +10,19 @@ constitue pas un outil de diagnostic médical réel.
 emergency-agent/
 ├── README.md
 ├── requirements.txt
-├── PREDICATES.md
-├── INTERFACES.md
+├── contracts.md
 ├── .gitignore
 ├── data/                 # Données de simulation
 │   ├── scenarios/
 │   ├── tabular/
 │   └── timeseries/
-├── env/                  # M1 : modèle de données, état, événements
+├── environment/          # M1 : modèle de données, état, événements
 ├── logic/                # M2 : base de connaissances, unification, résolution
 ├── ml/                   # M3 : Machine Learning
 ├── dl/                   # M4 : Deep Learning
-├── planning/             # M5 : search.py et planner.py
-├── agent/                # Intégration : agent.py et boucle principale
+├── search/               # M5 : recherche
+├── planning/             # M5 : planificateur
+├── agent/                # M1 : intégration et boucle principale
 ├── tests/
 ├── demo/
 └── report/
@@ -46,4 +46,5 @@ pip install -r requirements.txt
 - Toute fusion se fait via une Pull Request.
 - Les commits restent petits et leurs messages sont clairs.
 - Avant de commencer à travailler, exécuter `git pull origin main`.
-- Chaque membre ne modifie que le dossier qui lui est attribué.
+- Propriétaires des dossiers : M1 (`environment/`, `agent/`), M2 (`logic/`),
+  M3 (`ml/`), M4 (`dl/`), M5 (`search/`, `planning/`).

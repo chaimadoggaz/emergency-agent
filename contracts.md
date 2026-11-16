@@ -1,0 +1,174 @@
+# Contrats partagés
+
+> Tout nom de prédicat doit être écrit exactement comme dans ce fichier. Toute
+> modification est annoncée à l'équipe.
+
+## Prédicats v1
+
+### Entités
+
+- `Patient(p)`
+- `Doctor(d)`
+- `Nurse(n)`
+- `Bed(b)`
+- `Equipment(e)`
+- `Room(r)`
+
+### Propriétés
+
+- `Age(p,n)`
+- `HeartRate(p,n)`
+- `OxygenSaturation(p,n)`
+- `Temperature(p,n)`
+- `RespRate(p,n)`
+- `LowBloodPressure(p)`
+- `HasSymptom(p,s)`
+- `Specialty(d,s)`
+- `Type(b,ICU|ER)`
+
+### État
+
+- `PatientWaiting(p)`
+- `Available(x)`
+- `NotAvailable(x)`
+- `DoctorAssigned(p,d)`
+- `BedAssigned(p,b)`
+- `PatientAssignedToICU(p)`
+- `InICU(p)`
+- `Monitored(p)`
+
+### Preuves
+
+- `ML_Risk(p,label,prob)`
+- `DL_Risk(p,label,prob)`
+
+### Faits dérivés
+
+- `HighRisk(p)`
+- `CriticalRisk(p)`
+- `RequiresUrgentEvaluation(p)`
+- `RequiresICU(p)`
+- `RequiresSpecialist(p,s)`
+- `RequiresBed(p)`
+
+### Labels de risque
+
+Les labels exacts sont : `Low`, `Medium`, `High`, `Critical`.
+
+## Signatures partagées
+
+### M1 — Environment et agent
+
+```python
+load_scenario(path) -> State
+apply_event(state, event) -> State
+state_to_facts(state) -> list[str]
+detect_changes(old_state, new_state)
+plan_still_valid(plan, state)
+```
+
+### M3 — Machine Learning
+
+```python
+ml_predict(features: dict) -> ("High", 0.87)
+```
+
+### M4 — Deep Learning
+
+```python
+dl_predict(sequence: list) -> ("Critical", 0.91)
+```
+
+`sequence` contient 5 lignes, chacune au format `[hr, bp_sys, spo2]`, sans
+colonne de temps.
+
+### M2 — Logique
+
+```python
+kb = KnowledgeBase()
+kb.add_facts(list[str])
+kb.add_rules(rules)
+kb.forward_chain() -> faits dérivés + trace
+kb.query("RequiresICU(P1)") -> (bool, trace)
+kb.get_requirements() -> {
+    "P1": {"icu": True, "specialty": "Cardiology", "priority": 10}
+}
+```
+
+Priorités : `Critical` = 10, `High` = 6, `Medium` = 3, `Low` = 1. Une
+valeur plus grande indique une urgence plus élevée.
+
+### M5 — Recherche et planification
+
+```python
+search(
+    requirements,
+    state,
+    method="astar"|"ucs",
+) -> {
+    "P1": {"doctor": "D1", "bed": "ICU1"},
+    "...": "...",
+    "cost": 14,
+    "expanded": 97,
+}
+make_plan(allocation, state) -> liste ordonnée d'actions
+validate_plan(plan, state) -> (ok, reason)
+```
+
+## Format de scénario JSON
+
+```json
+{
+  "patients": [
+    {
+      "id": "P1",
+      "age": 65,
+      "hr": 110,
+      "bp": 90,
+      "spo2": 88,
+      "temp": 38.2,
+      "resp_rate": 24,
+      "symptoms": ["ChestPain"],
+      "vitals_history": []
+    }
+  ],
+  "doctors": [{"id": "D1", "specialty": "Cardiology"}],
+  "beds": [{"id": "ICU1", "type": "ICU"}],
+  "equipment": [],
+  "rooms": []
+}
+```
+
+Les champs attendus sont `patients` (`id`, `age`, `hr`, `bp`, `spo2`, `temp`,
+`resp_rate`, `symptoms`, `vitals_history`), `doctors` (`id`, `specialty`),
+`beds` (`id`, `type` avec `ICU|ER`), `equipment` et `rooms`.
+
+## Événements
+
+Les types d'événements sont `NEW_PATIENT`, `RESOURCE_UNAVAILABLE`,
+`RESOURCE_AVAILABLE`, `VITALS_UPDATE` et `PATIENT_DISCHARGED`. Chaque événement
+contient `type`, `time` et `payload`.
+
+```json
+{
+  "type": "RESOURCE_UNAVAILABLE",
+  "time": 12,
+  "payload": {"resource": "ICU1"}
+}
+```
+
+## Règles v1
+
+```text
+DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
+ML_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
+ML_Risk(x,High,p) AND p>0.7 -> HighRisk(x)
+HasSymptom(x,ChestPain) AND LowBloodPressure(x) -> HighRisk(x)
+HighRisk(x) -> RequiresUrgentEvaluation(x)
+CriticalRisk(x) -> RequiresUrgentEvaluation(x)
+CriticalRisk(x) -> RequiresICU(x)
+HasSymptom(x,ChestPain) -> RequiresSpecialist(x,Cardiology)
+```
+
+En cas de divergence entre les prédictions ML et DL, la prédiction DL prime
+pour déterminer la criticité.
