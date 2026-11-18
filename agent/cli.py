@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
+from dl import dl_predict
 from environment.loader import load_scenario
 
 from .agent import Agent
@@ -24,7 +25,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     state = load_scenario(str(args.scenario))
-    agent = Agent(state)
+    agent = Agent(state, dl_predictor=dl_predict)
     result = agent.run_cycle()
     if args.event is not None:
         with args.event.open("r", encoding="utf-8") as event_file:
@@ -37,7 +38,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for fact in result["facts"]:
         print(f"- {fact}")
 
+    print("\nPrédictions :")
+    for prediction in result["predictions"]:
+        print(f"- {prediction}")
+
     if args.event is not None:
         print("\nÉvénement appliqué :", args.event)
-    print("\nIntégrations en attente : KB, ML/DL, Search et Planning.")
+    print("\nIntégrations en attente : KB, ML, Search et Planning.")
     return 0

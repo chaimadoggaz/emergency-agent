@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from agent.agent import Agent
+from dl import dl_predict
 from environment.loader import load_scenario
 
 
@@ -33,6 +34,32 @@ def test_agent_adds_ml_and_dl_predictions() -> None:
 
     assert "ML_Risk(P1,High,0.87)" in result["facts"]
     assert "DL_Risk(P1,Critical,0.91)" in result["facts"]
+
+
+def test_agent_dl_handles_any_history_length() -> None:
+    """Le vrai modèle DL accepte 6 mesures et ignore un historique trop court."""
+    state = load_scenario(str(SCENARIO_PATH))
+    state.patients["P1"].vitals_history.append([140, 80, 85])  # 6 mesures
+    state.patients["P2"].vitals_history = [[85, 120, 97]]       # 1 mesure
+    result = Agent(state, dl_predictor=dl_predict).run_cycle()
+
+    assert any(p.startswith("DL_Risk(P1,") for p in result["predictions"])
+    assert not any(p.startswith("DL_Risk(P2,") for p in result["predictions"])
+
+
+def test_agent_dl_after_vitals_update() -> None:
+    """Après un VITALS_UPDATE (6 mesures), le cycle ne plante plus."""
+    agent = Agent(load_scenario(str(SCENARIO_PATH)), dl_predictor=dl_predict)
+
+    result = agent.handle_event(
+        {
+            "type": "VITALS_UPDATE",
+            "time": 5,
+            "payload": {"patient_id": "P2", "hr": 110, "bp": 95, "spo2": 91},
+        }
+    )
+
+    assert "DL_Risk(P2,Critical,0.99)" in result["predictions"]
 
 
 def test_agent_handles_event_and_rebuilds_cycle() -> None:

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from dl import InsufficientHistoryError
 from environment.events import apply_event
 from environment.facts import state_to_facts
 from environment.models import Patient, State
@@ -83,14 +84,14 @@ class Agent:
                     f"ML_Risk({patient.id},{label},{probability:g})"
                 )
             if self.dl_predictor is not None:
-                if len(patient.vitals_history) != 5:
-                    raise ValueError(
-                        f"{patient.id} doit avoir exactement 5 mesures "
-                        "pour la prédiction DL."
+                # Historique trop court (< 3 mesures) : pas de DL_Risk, la KB
+                # produit alors NoDLConflict et le ML décide seul.
+                try:
+                    label, probability = self.dl_predictor(
+                        patient.vitals_history
                     )
-                label, probability = self.dl_predictor(
-                    patient.vitals_history
-                )
+                except InsufficientHistoryError:
+                    continue
                 predictions.append(
                     f"DL_Risk({patient.id},{label},{probability:g})"
                 )

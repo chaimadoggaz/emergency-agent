@@ -101,8 +101,18 @@ ml_predict(features: dict) -> ("High", 0.87)
 dl_predict(sequence: list) -> ("Critical", 0.91)
 ```
 
-`sequence` contient 5 lignes, chacune au format `[hr, bp_sys, spo2]`, sans
-colonne de temps.
+`sequence` est `patient.vitals_history` : des lignes `[hr, bp_sys, spo2]`,
+de la plus ancienne à la plus récente, sans colonne de temps.
+
+- 5 mesures ou plus : les 5 dernières sont utilisées (les ajouts de
+  `VITALS_UPDATE` sont donc acceptés) ;
+- 3 ou 4 mesures : complétées à gauche en répétant la plus ancienne ;
+- 0 à 2 mesures : `InsufficientHistoryError` (sous-classe de `ValueError`).
+  L'agent n'ajoute alors aucun `DL_Risk` pour ce patient, la KB produit
+  `NoDLConflict(x)` et le ML décide seul.
+
+La probabilité est arrondie à 2 décimales et plafonnée à 0.99. Détails :
+`dl/README.md`.
 
 ### M2 — Logique
 
