@@ -38,6 +38,34 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+## Lancer l'interface minimale
+
+Depuis la racine du projet :
+
+```bash
+python -m agent data/scenarios/scenario1.json
+```
+
+Pour appliquer un événement JSON après le chargement du scénario :
+
+```bash
+python -m agent data/scenarios/scenario1.json --event event.json
+```
+
+L'interface affiche le temps courant et les faits générés. Les modules ML/DL,
+la base de connaissances, la recherche et le planning seront branchés dans la
+boucle d'intégration au fur et à mesure de leur implémentation.
+
+## Interface visuelle
+
+L'interface Streamlit accepte n'importe quel fichier `.json` respectant le
+format décrit dans [contracts.md](contracts.md), et pas uniquement les
+scénarios inclus dans `data/scenarios/`.
+
+```bash
+streamlit run app.py
+```
+
 ## Règles Git
 
 - La branche `main` doit toujours rester fonctionnelle.

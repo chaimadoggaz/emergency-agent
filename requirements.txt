@@ -1,7 +1,8 @@
 numpy
 pandas
 scikit-learn
+streamlit
+pytest
 torch
 matplotlib
 joblib
-pytest

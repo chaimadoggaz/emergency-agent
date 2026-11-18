@@ -1,0 +1,256 @@
+{
+  "patients": [
+    {
+      "id": "P1",
+      "age": 72,
+      "hr": 125,
+      "bp": 84,
+      "spo2": 88,
+      "temp": 39,
+      "resp_rate": 24,
+      "symptoms": ["ChestPain", "ShortnessOfBreath"],
+      "vitals_history": [
+        [105, 110, 95],
+        [112, 105, 93],
+        [118, 98, 91],
+        [125, 90, 89],
+        [132, 84, 87]
+      ]
+    },
+    {
+      "id": "P2",
+      "age": 45,
+      "hr": 85,
+      "bp": 120,
+      "spo2": 97,
+      "temp": 38.2,
+      "resp_rate": 16,
+      "symptoms": ["Fever"],
+      "vitals_history": [
+        [82, 118, 97],
+        [84, 119, 97],
+        [85, 120, 97],
+        [86, 120, 98],
+        [85, 120, 97]
+      ]
+    },
+    {
+      "id": "P3",
+      "age": 30,
+      "hr": 80,
+      "bp": 118,
+      "spo2": 98,
+      "temp": 37,
+      "resp_rate": 14,
+      "symptoms": ["AbdominalPain"],
+      "vitals_history": [
+        [78, 116, 98],
+        [79, 117, 98],
+        [80, 118, 98],
+        [81, 118, 99],
+        [80, 118, 98]
+      ]
+    },
+    {
+      "id": "P4",
+      "age": 56,
+      "hr": 92,
+      "bp": 128,
+      "spo2": 96,
+      "temp": 36.8,
+      "resp_rate": 18,
+      "symptoms": ["Headache"],
+      "vitals_history": [
+        [90, 126, 96],
+        [91, 127, 96],
+        [92, 128, 96],
+        [93, 128, 97],
+        [92, 128, 96]
+      ]
+    },
+    {
+      "id": "P5",
+      "age": 24,
+      "hr": 105,
+      "bp": 110,
+      "spo2": 94,
+      "temp": 37.4,
+      "resp_rate": 22,
+      "symptoms": ["Trauma"],
+      "vitals_history": [
+        [100, 112, 95],
+        [102, 111, 95],
+        [104, 110, 94],
+        [105, 110, 94],
+        [105, 110, 94]
+      ]
+    },
+    {
+      "id": "P6",
+      "age": 68,
+      "hr": 118,
+      "bp": 92,
+      "spo2": 91,
+      "temp": 38.6,
+      "resp_rate": 26,
+      "symptoms": ["ShortnessOfBreath"],
+      "vitals_history": [
+        [100, 108, 95],
+        [104, 103, 94],
+        [109, 99, 93],
+        [114, 95, 92],
+        [118, 92, 91]
+      ]
+    },
+    {
+      "id": "P7",
+      "age": 19,
+      "hr": 78,
+      "bp": 112,
+      "spo2": 99,
+      "temp": 37.2,
+      "resp_rate": 15,
+      "symptoms": ["Dizziness"],
+      "vitals_history": [
+        [76, 110, 99],
+        [77, 111, 99],
+        [78, 112, 99],
+        [79, 112, 99],
+        [78, 112, 99]
+      ]
+    },
+    {
+      "id": "P8",
+      "age": 61,
+      "hr": 102,
+      "bp": 100,
+      "spo2": 95,
+      "temp": 38.1,
+      "resp_rate": 20,
+      "symptoms": ["Fever", "ShortnessOfBreath"],
+      "vitals_history": [
+        [94, 108, 97],
+        [96, 106, 96],
+        [98, 104, 96],
+        [100, 102, 95],
+        [102, 100, 95]
+      ]
+    },
+    {
+      "id": "P9",
+      "age": 37,
+      "hr": 88,
+      "bp": 126,
+      "spo2": 98,
+      "temp": 37.1,
+      "resp_rate": 16,
+      "symptoms": ["AbdominalPain"],
+      "vitals_history": [
+        [86, 124, 98],
+        [87, 125, 98],
+        [88, 126, 98],
+        [89, 126, 98],
+        [88, 126, 98]
+      ]
+    },
+    {
+      "id": "P10",
+      "age": 82,
+      "hr": 96,
+      "bp": 108,
+      "spo2": 93,
+      "temp": 37.8,
+      "resp_rate": 21,
+      "symptoms": ["ChestPain"],
+      "vitals_history": [
+        [90, 114, 96],
+        [92, 112, 95],
+        [94, 110, 94],
+        [95, 109, 94],
+        [96, 108, 93]
+      ]
+    },
+    {
+      "id": "P11",
+      "age": 42,
+      "hr": 115,
+      "bp": 105,
+      "spo2": 96,
+      "temp": 37.5,
+      "resp_rate": 23,
+      "symptoms": ["Trauma"],
+      "vitals_history": [
+        [108, 110, 97],
+        [110, 108, 97],
+        [112, 107, 96],
+        [114, 106, 96],
+        [115, 105, 96]
+      ]
+    },
+    {
+      "id": "P12",
+      "age": 74,
+      "hr": 86,
+      "bp": 135,
+      "spo2": 97,
+      "temp": 37,
+      "resp_rate": 17,
+      "symptoms": ["Headache", "Dizziness"],
+      "vitals_history": [
+        [84, 132, 97],
+        [85, 133, 97],
+        [86, 134, 97],
+        [87, 135, 98],
+        [86, 135, 97]
+      ]
+    }
+  ],
+  "doctors": [
+    {"id": "D1", "specialty": "Cardiology"},
+    {"id": "D2", "specialty": "General"},
+    {"id": "D3", "specialty": "Neurology"},
+    {"id": "D4", "specialty": "Pulmonology"},
+    {"id": "D5", "specialty": "Surgery"},
+    {"id": "D6", "specialty": "Orthopedics"},
+    {"id": "D7", "specialty": "General", "available": false}
+  ],
+  "nurses": [
+    {"id": "N1", "available": true},
+    {"id": "N2", "available": true},
+    {"id": "N3", "available": true},
+    {"id": "N4", "available": false}
+  ],
+  "beds": [
+    {"id": "ICU1", "type": "ICU"},
+    {"id": "ICU2", "type": "ICU", "available": false},
+    {"id": "ICU3", "type": "ICU"},
+    {"id": "ICU4", "type": "ICU", "available": false},
+    {"id": "ER1", "type": "ER"},
+    {"id": "ER2", "type": "ER"},
+    {"id": "ER3", "type": "ER"},
+    {"id": "ER4", "type": "ER", "available": false},
+    {"id": "ER5", "type": "ER"},
+    {"id": "ER6", "type": "ER"},
+    {"id": "ER7", "type": "ER"},
+    {"id": "ER8", "type": "ER", "available": false},
+    {"id": "ER9", "type": "ER"},
+    {"id": "ER10", "type": "ER"}
+  ],
+  "equipment": [
+    {"id": "MON1", "type": "CardiacMonitor"},
+    {"id": "MON2", "type": "CardiacMonitor"},
+    {"id": "VENT1", "type": "Ventilator"},
+    {"id": "DEFIB1", "type": "Defibrillator"},
+    {"id": "ECG1", "type": "ECG"},
+    {"id": "OXY1", "type": "OxygenSupply"},
+    {"id": "OXY2", "type": "OxygenSupply", "available": false},
+    {"id": "US1", "type": "Ultrasound"}
+  ],
+  "rooms": [
+    {"id": "XR1", "type": "Radiology"},
+    {"id": "XR2", "type": "Radiology", "available": false},
+    {"id": "EXAM1", "type": "Exam"},
+    {"id": "EXAM2", "type": "Exam"},
+    {"id": "EXAM3", "type": "Exam"}
+  ]
+}
