@@ -17,6 +17,8 @@ implémentés à la main, sans bibliothèque de logique (exigence du guide, §5.
 
 1. [Place dans l'agent](#1-place-dans-lagent)
 2. [Démarrage rapide](#2-démarrage-rapide)
+   - [Lancer une démo pour tester le module](#lancer-une-démo-pour-tester-le-module)
+   - [Exemple d'exécution de demo.py](#exemple-dexécution-de-demopy)
 3. [API](#3-api)
 4. [Syntaxe des faits et des règles](#4-syntaxe-des-faits-et-des-règles)
 5. [Organisation des fichiers](#5-organisation-des-fichiers)
@@ -65,18 +67,248 @@ print("\n".join(kb.explain("RequiresICU(P1)")))
 print(kb.get_requirements())
 ```
 
-Afficher toutes les traces du rapport (scénario A) :
+### Lancer une démo pour tester le module
+
+Toutes les commandes se lancent **depuis la racine du projet**
+(`emergency-agent/`), après `pip install -r requirements.txt`.
+
+**1. Démo en console (aucune dépendance en dehors de Python)**
 
 ```bash
 python -m logic.demo
+```
+
+Le script charge le scénario A (`data/scenarios/scenario1.json`) avec le
+loader de M1, ajoute des prédictions ML/DL écrites à la main (en attendant
+M3/M4), puis affiche dans l'ordre :
+
+| Section | Contenu |
+|---|---|
+| 1 | 3 exemples d'unification (2 succès, 1 échec) |
+| 2 | Conversion de chaque règle en clause |
+| 3 | Trace complète du chaînage avant |
+| 4 | 3 arbres de déduction (`explain`) |
+| 5 | 3 preuves par résolution : vraie, fausse, avec variable |
+| 6 | Politique de conflit ML/DL |
+| 7 | Besoins transmis à M5 (JSON) |
+
+Pour garder les traces dans un fichier (utile pour le rapport) :
+
+```bash
 python -m logic.demo > report/traces_m2.txt
 ```
 
-Lancer les tests :
+Sous Windows, si la console affiche mal les accents :
+
+```powershell
+$env:PYTHONIOENCODING="utf-8"; python -m logic.demo
+```
+
+**2. Tests automatiques**
 
 ```bash
 python -m pytest tests/test_logic.py -v
 ```
+
+**3. Démo dans l'interface graphique**
+
+```bash
+streamlit run app.py
+```
+
+1. Importer `data/scenarios/scenario1.json`.
+2. Section **Base de connaissances et inférence** : ouvrir *Preuves ML / DL
+   saisies à la main* et coller :
+   ```text
+   ML_Risk(P1,High,0.87)
+   DL_Risk(P1,Critical,0.91)
+   ```
+3. Parcourir les onglets : *Faits dérivés*, *Trace du chaînage avant*,
+   *Explication* (choisir `RequiresICU(P1)`), *Requête (résolution)* (taper
+   `RequiresICU(P1)` puis **Prouver**), *Règles*.
+4. Vérifier le tableau **Requirements déduits** : P1 doit être `Critical`,
+   priorité 10, USI.
+5. Tester le conflit ML/DL : remplacer les preuves par
+   `ML_Risk(P1,Critical,0.95)` et `DL_Risk(P1,Medium,0.7)`. Un avertissement
+   de conflit apparaît et P1 n'est plus critique par ce chemin (il reste
+   `High` grâce à douleur thoracique + TA basse).
+6. Tester la replanification : bouton **Événements**, puis
+   *Mise à jour des constantes* ; la KB est reconstruite et les conclusions
+   recalculées.
+
+**4. Petit test interactif en Python**
+
+```python
+from logic import KnowledgeBase
+
+kb = KnowledgeBase()
+kb.add_facts(["Patient(P1)", "DL_Risk(P1,Critical,0.91)"])
+ok, trace = kb.query("RequiresICU(P1)")
+print(ok)                 # True
+print("\n".join(trace))   # trace de résolution
+```
+
+### Exemple d'exécution de demo.py
+
+Sortie réelle de `python -m logic.demo` (extraits ; les parties coupées sont
+signalées par `...`) :
+
+```text
+======================================================================
+1. Unification
+======================================================================
+Unifier RequiresSpecialist(x,Cardiology) et RequiresSpecialist(P1,Cardiology)
+  x := P1
+  Cardiology = Cardiology : déjà identiques
+  succès : theta = {x/P1}
+
+Unifier DL_Risk(x,Critical,p) et DL_Risk(P1,Critical,0.91)
+  x := P1
+  Critical = Critical : déjà identiques
+  p := 0.91
+  succès : theta = {p/0.91, x/P1}
+
+Unifier HasSymptom(x,ChestPain) et HasSymptom(P2,Fever)
+  x := P2
+  échec : constantes différentes ChestPain != Fever
+
+======================================================================
+2. Règles en forme clausale
+======================================================================
+R1: DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
+    = ~(DL_Risk(x,Critical,p) AND p>0.8) | CriticalRisk(x)
+    = ~DL_Risk(x,Critical,p) | ~(p>0.8) | CriticalRisk(x)
+R2: ML_Risk(x,Critical,p) AND p>0.8 AND NoDLConflict(x) -> CriticalRisk(x)
+    = ~(ML_Risk(x,Critical,p) AND p>0.8 AND NoDLConflict(x)) | CriticalRisk(x)
+    = ~ML_Risk(x,Critical,p) | ~(p>0.8) | ~NoDLConflict(x) | CriticalRisk(x)
+...
+
+======================================================================
+3. Chaînage avant (scénario A)
+======================================================================
+=== Chaînage avant ===
+Faits de politique : NoDLConflict(P1)
+[itération 1] R1: DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
+    theta = {p/0.91, x/P1}
+    à partir de DL_Risk(P1,Critical,0.91), 0.91>0.8
+    => CriticalRisk(P1)
+[itération 1] R3: ML_Risk(x,High,p) AND p>0.7 -> HighRisk(x)
+    theta = {p/0.87, x/P1}
+    à partir de ML_Risk(P1,High,0.87), 0.87>0.7
+    => HighRisk(P1)
+[itération 1] R6: HighRisk(x) -> RequiresUrgentEvaluation(x)
+    theta = {x/P1}
+    à partir de HighRisk(P1)
+    => RequiresUrgentEvaluation(P1)
+[itération 1] R8: CriticalRisk(x) -> RequiresICU(x)
+    theta = {x/P1}
+    à partir de CriticalRisk(P1)
+    => RequiresICU(P1)
+...
+[itération 1] R16: HasSymptom(x,AbdominalPain) -> RequiresRoom(x,Exam)
+    theta = {x/P3}
+    à partir de HasSymptom(P3,AbdominalPain)
+    => RequiresRoom(P3,Exam)
+Point fixe atteint après 2 itération(s) : 9 fait(s) dérivé(s).
+
+======================================================================
+4. Arbres de déduction
+======================================================================
+RequiresICU(P1)   [R8, theta = {x/P1}]
+  CriticalRisk(P1)   [R1, theta = {p/0.91, x/P1}]
+    DL_Risk(P1,Critical,0.91)   [fait]
+    0.91>0.8   [prédicat intégré : vrai]
+
+RequiresSpecialist(P1,Cardiology)   [R10, theta = {x/P1}]
+  HasSymptom(P1,ChestPain)   [fait]
+
+RequiresRoom(P3,Exam)   [R16, theta = {x/P3}]
+  HasSymptom(P3,AbdominalPain)   [fait]
+
+======================================================================
+5. Résolution
+======================================================================
+Requête : RequiresICU(P1) ?
+On ajoute la négation de la requête à la KB : ~RequiresICU(P1)
+Recherche d'une réfutation (résolution linéaire) :
+Étape 1 :
+  clause but    : ~RequiresICU(P1)
+  résolue avec  : ~CriticalRisk(x_1) | RequiresICU(x_1)   [R8]
+  unificateur   : {x_1/P1}
+  résolvante    : ~CriticalRisk(P1)
+Étape 2 :
+  clause but    : ~CriticalRisk(P1)
+  résolue avec  : ~DL_Risk(x_2,Critical,p_2) | ~(p_2>0.8) | CriticalRisk(x_2)   [R1]
+  unificateur   : {x_2/P1}
+  résolvante    : ~DL_Risk(P1,Critical,p_2) | ~(p_2>0.8)
+Étape 3 :
+  clause but    : ~DL_Risk(P1,Critical,p_2) | ~(p_2>0.8)
+  résolue avec  : DL_Risk(P1,Critical,0.91)   [fait]
+  unificateur   : {p_2/0.91}
+  résolvante    : ~(0.91>0.8)
+Étape 4 :
+  clause but    : ~(0.91>0.8)
+  résolue avec  : prédicat intégré : 0.91>0.8 est VRAI
+  unificateur   : {}
+  résolvante    : [] (clause vide)
+Clause vide obtenue : KB AND ~Q est insatisfiable, donc KB |= RequiresICU(P1)
+--> résultat : True
+
+Requête : RequiresICU(P2) ?
+On ajoute la négation de la requête à la KB : ~RequiresICU(P2)
+Recherche d'une réfutation (résolution linéaire) :
+Exploration :
+  ~RequiresICU(P2) résolu avec R8
+    ~CriticalRisk(P2) résolu avec R1
+      aucune clause ne contient DL_Risk(P2,Critical,p_2) positif -> échec de la branche
+    ~CriticalRisk(P2) résolu avec R2
+      aucune clause ne contient ML_Risk(P2,Critical,p_3) positif -> échec de la branche
+Aucune clause vide n'a pu être dérivée : RequiresICU(P2) ne découle pas de la KB.
+--> résultat : False
+
+Requête : RequiresSpecialist(P3,s) ?
+...
+Réponse : RequiresSpecialist(P3,Surgery)   {s/Surgery}
+--> résultat : True
+
+======================================================================
+6. Politique de conflit ML/DL
+======================================================================
+=== Chaînage avant ===
+Conflit P9 : ML=Critical, DL=Medium -> politique : le DL prime, le Critical du ML est ignoré pour la criticité.
+Point fixe atteint après 1 itération(s) : 0 fait(s) dérivé(s).
+CriticalRisk(P9) dérivé ? False
+
+======================================================================
+7. Besoins transmis à la recherche (M5)
+======================================================================
+{
+  "P1": {
+    "icu": true,
+    "bed": "ICU",
+    "specialty": "Cardiology",
+    "specialties": ["Cardiology", "Pulmonology"],
+    "room": null,
+    "urgent": true,
+    "waiting": true,
+    "risk": "Critical",
+    "priority": 10
+  },
+  "P2": { "icu": false, "bed": null, "specialty": "General", "risk": "Medium", "priority": 3, ... },
+  "P3": { "icu": false, "bed": null, "specialty": "Surgery", "room": "Exam", "risk": "Low", "priority": 1, ... }
+}
+```
+
+**Comment lire ce résultat :**
+
+- Section 3 : la prédiction DL (`0.91 > 0.8`) rend P1 critique, ce qui
+  entraîne l'USI ; les symptômes donnent les spécialistes et la salle.
+- Section 5 : la preuve de `RequiresICU(P1)` remonte jusqu'au fait
+  `DL_Risk(P1,Critical,0.91)` (critère « done when » du guide pour M2).
+- Section 6 : un ML `Critical` contredit par le DL ne rend pas le patient
+  critique.
+- Section 7 : P1 passe en premier (priorité 10) et demande l'USI et un
+  cardiologue.
 
 ## 3. API
 
@@ -502,12 +734,19 @@ agent = Agent(state, knowledge_base=KnowledgeBase(), ...)
 
 **Important :** la KB doit être reconstruite à **chaque cycle**. Si ICU1
 devient indisponible ou si les constantes de P2 changent, les anciens faits
-doivent disparaître. Dans `run_cycle`, appeler :
+doivent disparaître. C'est fait dans `Agent.run_cycle` :
 
 ```python
-self.knowledge_base.reset_facts()
+if hasattr(self.knowledge_base, "reset_facts"):
+    self.knowledge_base.reset_facts()
 self.knowledge_base.add_facts(all_facts)
 ```
+
+L'interface Streamlit ([app.py](../app.py)) crée l'agent avec
+`KnowledgeBase()` et affiche : faits dérivés, trace du chaînage avant,
+explication d'un fait, requête par résolution, règles et forme clausale,
+conflits ML/DL et tableau des requirements. Un champ permet de saisir à la
+main des faits `ML_Risk` / `DL_Risk` tant que M3/M4 ne sont pas branchés.
 
 `forward_chain()` renvoie `(dérivés, trace)` : c'est ce tuple que l'agent
 stocke dans `result["inference"]`.

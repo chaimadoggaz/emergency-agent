@@ -7,6 +7,7 @@ import streamlit as st
 
 from agent.agent import Agent
 from environment.loader import load_scenario_data
+from logic import KnowledgeBase
 
 
 st.set_page_config(
@@ -44,7 +45,7 @@ except (KeyError, TypeError, ValueError) as error:
 scenario_key = f"{uploaded_file.name}:{uploaded_file.size}"
 if st.session_state.get("scenario_key") != scenario_key:
     st.session_state.scenario_key = scenario_key
-    st.session_state.agent = Agent(state)
+    st.session_state.agent = Agent(state, knowledge_base=KnowledgeBase())
     st.session_state.last_result = st.session_state.agent.run_cycle()
 
 agent = st.session_state.agent
@@ -138,16 +139,135 @@ else:
     st.info("En cours de développement : modèles ML et DL non connectés.")
 
 st.subheader("Base de connaissances et inférence")
-if result["inference"]:
-    st.write(result["inference"])
-else:
-    st.info("En cours de développement : base de connaissances M2 non connectée.")
+kb: KnowledgeBase = agent.knowledge_base
+
+with st.expander("Preuves ML / DL saisies à la main (test M2)"):
+    st.caption(
+        "En attendant les modèles M3/M4, ajoutez un fait par ligne, par "
+        "exemple DL_Risk(P1,Critical,0.91). Ils sont ajoutés aux faits du "
+        "cycle courant pour le raisonnement affiché ci-dessous."
+    )
+    manual_text = st.text_area(
+        "Faits de preuve",
+        key="manual_evidence",
+        placeholder="ML_Risk(P1,High,0.87)\nDL_Risk(P1,Critical,0.91)",
+    )
+
+manual_facts = [
+    line.strip() for line in manual_text.splitlines() if line.strip()
+]
+requirements = result["requirements"]
+derived, chain_trace = (
+    result["inference"] if result["inference"] else ([], [])
+)
+if manual_facts:
+    try:
+        kb.reset_facts()
+        kb.add_facts(result["facts"] + manual_facts)
+        derived, chain_trace = kb.forward_chain()
+        requirements = kb.get_requirements()
+        st.caption(f"{len(manual_facts)} fait(s) de preuve manuel(s) pris en compte.")
+    except ValueError as error:
+        st.error(f"Fait invalide : {error}")
+        kb.reset_facts()
+        kb.add_facts(result["facts"])
+        derived, chain_trace = kb.forward_chain()
+        requirements = kb.get_requirements()
+
+for conflict in kb.conflicts:
+    st.warning(conflict)
+
+kb_columns = st.columns(3)
+kb_columns[0].metric("Faits de base", len(kb.facts))
+kb_columns[1].metric("Faits dérivés", len(derived))
+kb_columns[2].metric("Règles", len(kb.rules))
+
+(
+    derived_tab,
+    trace_tab,
+    explain_tab,
+    query_tab,
+    rules_tab,
+) = st.tabs(
+    [
+        "Faits dérivés",
+        "Trace du chaînage avant",
+        "Explication",
+        "Requête (résolution)",
+        "Règles",
+    ]
+)
+
+with derived_tab:
+    if derived:
+        st.code("\n".join(derived), language="text")
+    else:
+        st.info("Aucun fait dérivé pour l'état courant.")
+
+with trace_tab:
+    st.code("\n".join(chain_trace) or "Aucune trace.", language="text")
+
+with explain_tab:
+    if derived:
+        explained_fact = st.selectbox(
+            "Fait à expliquer", options=derived, key="explain_fact"
+        )
+        st.code("\n".join(kb.explain(explained_fact)), language="text")
+    else:
+        st.info("Aucun fait dérivé à expliquer.")
+
+with query_tab:
+    st.caption(
+        "La requête est niée puis réfutée par résolution. Une variable "
+        "(minuscule) peut être utilisée, par exemple RequiresSpecialist(P1,s)."
+    )
+    with st.form("query_form"):
+        query_text = st.text_input("Requête", value="RequiresICU(P1)")
+        query_submitted = st.form_submit_button("Prouver")
+    if query_submitted:
+        try:
+            proved, proof_trace = kb.query(query_text)
+        except ValueError as error:
+            st.error(f"Requête invalide : {error}")
+        else:
+            if proved:
+                st.success(f"{query_text} est prouvé (clause vide obtenue).")
+            else:
+                st.error(f"{query_text} ne découle pas de la base.")
+            st.code("\n".join(proof_trace), language="text")
+
+with rules_tab:
+    st.code("\n".join(rule.labelled() for rule in kb.rules), language="text")
+    with st.expander("Forme clausale"):
+        st.code("\n".join(kb.clauses()), language="text")
 
 st.subheader("Requirements déduits")
-if result["requirements"]:
-    st.json(result["requirements"])
+if requirements:
+    st.dataframe(
+        [
+            {
+                "Patient": patient_id,
+                "Risque": need["risk"],
+                "Priorité": need["priority"],
+                "Urgent": need["urgent"],
+                "USI": need["icu"],
+                "Lit": need["bed"] or "-",
+                "Spécialité": need["specialty"],
+                "Autres spécialités": ", ".join(need["specialties"][1:]) or "-",
+                "Salle": need["room"] or "-",
+            }
+            for patient_id, need in sorted(
+                requirements.items(),
+                key=lambda item: -item[1]["priority"],
+            )
+        ],
+        use_container_width=True,
+        hide_index=True,
+    )
+    with st.expander("Format JSON transmis à M5"):
+        st.json(requirements)
 else:
-    st.info("En cours de développement : requirements M2 non disponibles.")
+    st.info("Aucun requirement : aucun patient dans la base.")
 
 st.subheader("Allocation des ressources")
 if result["allocation"]:

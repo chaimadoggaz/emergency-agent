@@ -42,6 +42,9 @@ class Agent:
         inference: Any = []
         requirements: dict = {}
         if self.knowledge_base is not None:
+            # La KB est reconstruite à chaque cycle : aucun fait obsolète.
+            if hasattr(self.knowledge_base, "reset_facts"):
+                self.knowledge_base.reset_facts()
             self.knowledge_base.add_facts(all_facts)
             inference = self.knowledge_base.forward_chain()
             requirements = self.knowledge_base.get_requirements()
