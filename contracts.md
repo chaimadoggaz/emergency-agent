@@ -189,12 +189,14 @@ avec `temp` et `resp_rate` optionnels.
 
 ```text
 DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
-ML_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
+ML_Risk(x,Critical,p) AND p>0.8 AND NoDLConflict(x) -> CriticalRisk(x)
 ML_Risk(x,High,p) AND p>0.7 -> HighRisk(x)
+DL_Risk(x,High,p) AND p>0.7 -> HighRisk(x)
 HasSymptom(x,ChestPain) AND LowBloodPressure(x) -> HighRisk(x)
 HighRisk(x) -> RequiresUrgentEvaluation(x)
 CriticalRisk(x) -> RequiresUrgentEvaluation(x)
 CriticalRisk(x) -> RequiresICU(x)
+RequiresUrgentEvaluation(x) -> RequiresBed(x)
 HasSymptom(x,ChestPain) -> RequiresSpecialist(x,Cardiology)
 HasSymptom(x,ShortnessOfBreath) -> RequiresSpecialist(x,Pulmonology)
 HasSymptom(x,Headache) -> RequiresSpecialist(x,Neurology)
@@ -207,3 +209,29 @@ HasSymptom(x,Trauma) -> RequiresRoom(x,Radiology)
 
 En cas de divergence entre les prédictions ML et DL, la prédiction DL prime
 pour déterminer la criticité.
+
+Mise en œuvre (M2) : le fait auxiliaire `NoDLConflict(x)` est produit par la
+KB lorsqu'aucun `DL_Risk` n'existe pour `x` ou que le DL prédit aussi
+`Critical`. Ainsi un `ML_Risk(x,Critical,_)` contredit par le DL ne produit
+pas `CriticalRisk(x)`.
+
+### Format de `get_requirements()` (M2 -> M5)
+
+```python
+{
+  "P1": {
+    "icu": True,                 # RequiresICU(P1)
+    "bed": "ICU",                # "ICU" | "ER" (RequiresBed) | None
+    "specialty": "Cardiology",   # spécialité principale ("General" par défaut)
+    "specialties": ["Cardiology", "Pulmonology"],
+    "room": None,                # "Exam" | "Radiology" | None
+    "urgent": True,              # RequiresUrgentEvaluation(P1)
+    "waiting": True,             # PatientWaiting(P1)
+    "risk": "Critical",
+    "priority": 10,
+  }
+}
+```
+
+La KB doit être reconstruite à chaque cycle : appeler `kb.reset_facts()` (ou
+créer une nouvelle `KnowledgeBase()`) avant `kb.add_facts(...)`.
