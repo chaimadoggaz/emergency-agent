@@ -1,0 +1,38 @@
+{
+  "n_train": 20000,
+  "models": {
+    "gru": {
+      "hidden_size": 32,
+      "num_layers": 2,
+      "lr": 0.001,
+      "dropout": 0.0
+    },
+    "lstm": {
+      "hidden_size": 32,
+      "num_layers": 2,
+      "lr": 0.001,
+      "dropout": 0.0
+    }
+  },
+  "main_model": "gru",
+  "main_model_selection": {
+    "criterion": "validation recall of CriticalRisk rule (Critical and p > 0.8), mean over seeds; tie (<= 1 std) -> fewer parameters",
+    "reason": "tie (|gap| 0.0088 <= std 0.0136): fewer parameters",
+    "stats": {
+      "gru": {
+        "rule_recall_mean": 0.8791627021883919,
+        "rule_recall_std": 0.01356310537104128,
+        "false_alarm_rate_mean": 0.007274196807435846,
+        "val_macro_f1_mean": 0.880681306784515,
+        "n_params": 10308
+      },
+      "lstm": {
+        "rule_recall_mean": 0.8704091341579447,
+        "rule_recall_std": 0.006351406001247805,
+        "false_alarm_rate_mean": 0.005900181854920185,
+        "val_macro_f1_mean": 0.8831573111467744,
+        "n_params": 13700
+      }
+    }
+  }
+}

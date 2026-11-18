@@ -6,6 +6,7 @@ from typing import Any, Dict
 import streamlit as st
 
 from agent.agent import Agent
+from dl import dl_predict
 from environment.loader import load_scenario_data
 from logic import KnowledgeBase
 
@@ -45,7 +46,9 @@ except (KeyError, TypeError, ValueError) as error:
 scenario_key = f"{uploaded_file.name}:{uploaded_file.size}"
 if st.session_state.get("scenario_key") != scenario_key:
     st.session_state.scenario_key = scenario_key
-    st.session_state.agent = Agent(state, knowledge_base=KnowledgeBase())
+    st.session_state.agent = Agent(
+        state, dl_predictor=dl_predict, knowledge_base=KnowledgeBase()
+    )
     st.session_state.last_result = st.session_state.agent.run_cycle()
 
 agent = st.session_state.agent
@@ -136,7 +139,10 @@ st.subheader("Prédictions ML / DL")
 if result["predictions"]:
     st.code("\n".join(result["predictions"]), language="text")
 else:
-    st.info("En cours de développement : modèles ML et DL non connectés.")
+    st.info(
+        "Aucune prédiction : modèle ML non connecté, et le DL exige au "
+        "moins 3 mesures dans l'historique."
+    )
 
 st.subheader("Base de connaissances et inférence")
 kb: KnowledgeBase = agent.knowledge_base
