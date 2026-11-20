@@ -140,12 +140,20 @@ search(
 ) -> {
     "P1": {"doctor": "D1", "bed": "ICU1"},
     "...": "...",
+    "unallocated": ["P3"],
     "cost": 14,
     "expanded": 97,
+    "duration_ms": 1.25,
+    "method": "astar",
 }
 make_plan(allocation, state) -> liste ordonnée d'actions
 validate_plan(plan, state) -> (ok, reason)
 ```
+
+Si les ressources ne permettent pas de servir tous les patients en attente,
+la recherche retourne la meilleure allocation faisable selon le coût pondéré
+par priorité et énumère les patients omis dans `unallocated`. Ces patients
+restent en attente et ne reçoivent aucune action dans le plan.
 
 ## Format de scénario JSON
 
