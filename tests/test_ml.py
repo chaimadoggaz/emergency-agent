@@ -12,6 +12,7 @@ from ml.logistic_regression import (
 from ml.svm import C_VALUES as SVM_C_VALUES
 from ml.svm import train_and_select_svm
 from ml.benchmark import benchmark
+from ml.predict import ml_predict, ml_predict_proba
 
 
 def test_ml_dataset_contract_and_feature_matrix_shape():
@@ -79,3 +80,58 @@ def test_benchmark_selects_decision_tree():
         "Logistic Regression",
         "SVM",
     }
+
+
+def test_ml_predict_contract():
+    result = ml_predict(
+        {
+            "age": 72,
+            "hr": 125,
+            "bp": 84,
+            "spo2": 88,
+            "temp": 39.0,
+            "resp_rate": 24,
+            "symptoms": ["ChestPain", "ShortnessOfBreath"],
+        }
+    )
+
+    assert result[0] in LABELS
+    assert isinstance(result[1], float)
+    assert 0.0 <= result[1] <= 0.99
+    assert result[1] == round(result[1], 2)
+
+
+def test_scenario_patients_p1_p2_p3_outputs():
+    p1 = ml_predict({
+        "age": 72, "hr": 125, "bp": 84, "spo2": 88,
+        "temp": 39.0, "resp_rate": 24,
+        "symptoms": ["ChestPain", "ShortnessOfBreath"],
+    })
+    p2 = ml_predict({
+        "age": 45, "hr": 85, "bp": 120, "spo2": 97,
+        "temp": 38.2, "resp_rate": 16,
+        "symptoms": ["Fever"],
+    })
+    p3 = ml_predict({
+        "age": 30, "hr": 80, "bp": 118, "spo2": 98,
+        "temp": 37.0, "resp_rate": 14,
+        "symptoms": ["AbdominalPain"],
+    })
+
+    assert p1[0] in ("High", "Critical")
+    assert p2[0] in ("Low", "Medium")
+    assert p3[0] in ("Low", "Medium")
+
+
+def test_ml_predict_proba_sums_to_one():
+    probabilities = ml_predict_proba({
+        "age": 45,
+        "hr": 85,
+        "bp": 120,
+        "spo2": 97,
+        "temp": 38.2,
+        "resp_rate": 16,
+        "symptoms": ["Fever"],
+    })
+    assert set(probabilities) == set(LABELS)
+    assert abs(sum(probabilities.values()) - 1.0) < 0.001

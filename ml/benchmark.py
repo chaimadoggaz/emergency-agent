@@ -5,11 +5,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import joblib
+
+from sklearn.tree import DecisionTreeClassifier
+
+from .dataset import LABELS, NUMERIC_FEATURES, SYMPTOM_FEATURES, load_dataset, rows_to_arrays, split_indices
+
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT_PATH = ROOT / "report" / "ml_benchmark.md"
 RESULTS_PATH = ROOT / "report" / "ml_benchmark.json"
 BEST_MODEL_PATH = ROOT / "ml" / "models" / "best_model.json"
+MODEL_PATH = ROOT / "ml" / "models" / "model.joblib"
+SEED = 42
 
 
 def load_results() -> dict[str, dict]:
@@ -34,6 +42,42 @@ def benchmark() -> tuple[dict[str, dict], str]:
     return results, best_name
 
 
+def save_final_decision_tree() -> Path:
+    """Retrain the selected depth on train + validation, never the test set."""
+    rows = load_dataset()
+    X, y = rows_to_arrays(rows)
+    y_indices = __import__("numpy").asarray(
+        [LABELS.index(row["label"]) for row in rows]
+    )
+    splits = split_indices(y_indices)
+    fit_indices = __import__("numpy").concatenate(
+        (splits["train"], splits["validation"])
+    )
+
+    config = json.loads((ROOT / "ml" / "models" / "decision_tree.json").read_text(
+        encoding="utf-8"
+    ))
+    model = DecisionTreeClassifier(
+        max_depth=config["selected_depth"],
+        criterion="gini",
+        random_state=SEED,
+    )
+    model.fit(X[fit_indices], y[fit_indices])
+
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(
+        {
+            "pipeline": model,
+            "feature_names": list(NUMERIC_FEATURES + SYMPTOM_FEATURES),
+            "numeric_features": list(NUMERIC_FEATURES),
+            "symptom_features": list(SYMPTOM_FEATURES),
+            "labels": list(LABELS),
+        },
+        MODEL_PATH,
+    )
+    return MODEL_PATH
+
+
 def main() -> None:
     results, best_name = benchmark()
 
@@ -56,6 +100,8 @@ def main() -> None:
         ),
         encoding="utf-8",
     )
+    if best_name == "Decision Tree":
+        save_final_decision_tree()
 
     lines = [
         "# M3 model benchmark",

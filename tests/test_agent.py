@@ -5,6 +5,7 @@ from pathlib import Path
 from agent.agent import Agent
 from dl import dl_predict
 from environment.loader import load_scenario
+from ml import ml_predict
 
 
 SCENARIO_PATH = (
@@ -34,6 +35,22 @@ def test_agent_adds_ml_and_dl_predictions() -> None:
 
     assert "ML_Risk(P1,High,0.87)" in result["facts"]
     assert "DL_Risk(P1,Critical,0.91)" in result["facts"]
+
+
+def test_agent_uses_real_ml_predict_for_full_scenario() -> None:
+    state = load_scenario(
+        str(Path(__file__).parents[1] / "data" / "scenarios" / "scenario_full.json")
+    )
+    agent = Agent(state, ml_predictor=ml_predict)
+
+    result = agent.run_cycle()
+
+    ml_facts = [
+        fact for fact in result["predictions"]
+        if fact.startswith("ML_Risk(")
+    ]
+    assert len(ml_facts) == 12
+    assert any(fact.startswith("ML_Risk(P1,Critical,") for fact in ml_facts)
 
 
 def test_agent_dl_handles_any_history_length() -> None:

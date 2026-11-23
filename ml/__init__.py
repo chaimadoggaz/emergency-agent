@@ -8,6 +8,7 @@ from .dataset import (
     rows_to_arrays,
     split_indices,
 )
+from .predict import ml_predict, ml_predict_proba
 
 __all__ = [
     "LABELS",
@@ -16,4 +17,6 @@ __all__ = [
     "load_dataset",
     "rows_to_arrays",
     "split_indices",
+    "ml_predict",
+    "ml_predict_proba",
 ]
