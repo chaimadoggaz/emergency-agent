@@ -9,6 +9,8 @@ from ml.logistic_regression import (
     C_VALUES,
     train_and_select_logistic_regression,
 )
+from ml.svm import C_VALUES as SVM_C_VALUES
+from ml.svm import train_and_select_svm
 
 
 def test_ml_dataset_contract_and_feature_matrix_shape():
@@ -53,4 +55,14 @@ def test_logistic_regression_selects_scaled_top_features():
     assert len(train) + len(validation) + len(test) == 3000
     assert selection["features"] == ["hr", "bp", "resp_rate", "spo2"]
     assert selection["selected_params"]["C"] in C_VALUES
+    assert model.named_steps["scaler"] is not None
+
+
+def test_svm_selects_scaled_top_features():
+    model, train, validation, test, selection = train_and_select_svm()
+
+    assert len(train) + len(validation) + len(test) == 3000
+    assert selection["features"] == ["hr", "bp", "resp_rate", "spo2"]
+    assert selection["selected_params"]["C"] in SVM_C_VALUES
+    assert selection["selected_params"]["kernel"] in ("linear", "rbf")
     assert model.named_steps["scaler"] is not None
