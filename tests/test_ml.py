@@ -4,6 +4,7 @@ import numpy as np
 
 from ml.dataset import LABELS, NUMERIC_FEATURES, SYMPTOM_FEATURES, load_dataset, rows_to_arrays
 from ml.decision_tree import FEATURE_NAMES, TOP_FEATURE_COUNT, train_and_select_depth
+from ml.knn import TOP_FEATURES, train_and_select_knn
 
 
 def test_ml_dataset_contract_and_feature_matrix_shape():
@@ -29,3 +30,12 @@ def test_decision_tree_selects_depth_and_top_features():
     assert model.feature_importances_.shape == (len(FEATURE_NAMES),)
     assert np.isfinite(model.feature_importances_).all()
     assert TOP_FEATURE_COUNT == 4
+
+
+def test_knn_selects_scaled_top_features():
+    model, train, validation, test, selection = train_and_select_knn()
+
+    assert len(train) + len(validation) + len(test) == 3000
+    assert selection["features"] == list(TOP_FEATURES)
+    assert selection["selected_params"]["k"] in (3, 5, 7, 9, 11, 15, 21)
+    assert model.named_steps["scaler"] is not None
