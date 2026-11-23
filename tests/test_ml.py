@@ -5,6 +5,10 @@ import numpy as np
 from ml.dataset import LABELS, NUMERIC_FEATURES, SYMPTOM_FEATURES, load_dataset, rows_to_arrays
 from ml.decision_tree import FEATURE_NAMES, TOP_FEATURE_COUNT, train_and_select_depth
 from ml.knn import TOP_FEATURES, train_and_select_knn
+from ml.logistic_regression import (
+    C_VALUES,
+    train_and_select_logistic_regression,
+)
 
 
 def test_ml_dataset_contract_and_feature_matrix_shape():
@@ -38,4 +42,15 @@ def test_knn_selects_scaled_top_features():
     assert len(train) + len(validation) + len(test) == 3000
     assert selection["features"] == list(TOP_FEATURES)
     assert selection["selected_params"]["k"] in (3, 5, 7, 9, 11, 15, 21)
+    assert model.named_steps["scaler"] is not None
+
+
+def test_logistic_regression_selects_scaled_top_features():
+    model, train, validation, test, selection = (
+        train_and_select_logistic_regression()
+    )
+
+    assert len(train) + len(validation) + len(test) == 3000
+    assert selection["features"] == ["hr", "bp", "resp_rate", "spo2"]
+    assert selection["selected_params"]["C"] in C_VALUES
     assert model.named_steps["scaler"] is not None
