@@ -1,0 +1,31 @@
+"""Tests for M3 dataset preparation and Decision Tree baseline."""
+
+import numpy as np
+
+from ml.dataset import LABELS, NUMERIC_FEATURES, SYMPTOM_FEATURES, load_dataset, rows_to_arrays
+from ml.decision_tree import FEATURE_NAMES, TOP_FEATURE_COUNT, train_and_select_depth
+
+
+def test_ml_dataset_contract_and_feature_matrix_shape():
+    rows = load_dataset()
+    X, y = rows_to_arrays(rows)
+
+    assert len(rows) == 3000
+    assert X.shape == (3000, len(NUMERIC_FEATURES) + len(SYMPTOM_FEATURES))
+    assert y.shape == (3000,)
+    assert set(row["label"] for row in rows) == set(LABELS)
+    assert all(
+        set(row["symptoms"]) <= set(SYMPTOM_FEATURES)
+        for row in rows
+    )
+
+
+def test_decision_tree_selects_depth_and_top_features():
+    model, train, validation, test, selection = train_and_select_depth()
+
+    assert len(train) + len(validation) + len(test) == 3000
+    assert 2 <= selection["selected_depth"] <= 15
+    assert len(FEATURE_NAMES) == 13
+    assert model.feature_importances_.shape == (len(FEATURE_NAMES),)
+    assert np.isfinite(model.feature_importances_).all()
+    assert TOP_FEATURE_COUNT == 4
