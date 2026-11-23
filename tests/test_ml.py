@@ -11,6 +11,7 @@ from ml.logistic_regression import (
 )
 from ml.svm import C_VALUES as SVM_C_VALUES
 from ml.svm import train_and_select_svm
+from ml.benchmark import benchmark
 
 
 def test_ml_dataset_contract_and_feature_matrix_shape():
@@ -66,3 +67,15 @@ def test_svm_selects_scaled_top_features():
     assert selection["selected_params"]["C"] in SVM_C_VALUES
     assert selection["selected_params"]["kernel"] in ("linear", "rbf")
     assert model.named_steps["scaler"] is not None
+
+
+def test_benchmark_selects_decision_tree():
+    results, best_name = benchmark()
+
+    assert best_name == "Decision Tree"
+    assert set(results) == {
+        "Decision Tree",
+        "KNN",
+        "Logistic Regression",
+        "SVM",
+    }

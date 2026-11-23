@@ -13,7 +13,11 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
-from sklearn.metrics import accuracy_score, f1_score
+from sklearn.metrics import (
+    accuracy_score,
+    f1_score,
+    precision_recall_fscore_support,
+)
 from sklearn.tree import DecisionTreeClassifier, plot_tree
 
 from .dataset import (
@@ -184,15 +188,25 @@ def main() -> None:
 
     train_accuracy = accuracy_score(y[train], model.predict(X[train]))
     validation_accuracy = accuracy_score(y[validation], model.predict(X[validation]))
-    test_accuracy = accuracy_score(y[test], model.predict(X[test]))
-    test_macro_f1 = f1_score(y[test], model.predict(X[test]), average="macro")
+    test_predictions = model.predict(X[test])
+    test_accuracy = accuracy_score(y[test], test_predictions)
+    test_macro_precision = precision_recall_fscore_support(
+        y[test], test_predictions, average="macro", zero_division=0
+    )[0]
+    test_macro_recall = precision_recall_fscore_support(
+        y[test], test_predictions, average="macro", zero_division=0
+    )[1]
+    test_macro_f1 = f1_score(y[test], test_predictions, average="macro")
 
     report = {
         "seed": 42,
         "selected_depth": selection["selected_depth"],
         "train_accuracy": float(train_accuracy),
         "validation_accuracy": float(validation_accuracy),
+        "validation_macro_f1": float(selection["validation_macro_f1"]),
         "test_accuracy": float(test_accuracy),
+        "test_macro_precision": float(test_macro_precision),
+        "test_macro_recall": float(test_macro_recall),
         "test_macro_f1": float(test_macro_f1),
         "top_features": top_features,
     }

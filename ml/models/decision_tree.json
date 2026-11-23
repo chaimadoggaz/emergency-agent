@@ -3,7 +3,10 @@
   "selected_depth": 12,
   "train_accuracy": 0.9814285714285714,
   "validation_accuracy": 0.7844444444444445,
+  "validation_macro_f1": 0.7948037375091714,
   "test_accuracy": 0.8111111111111111,
+  "test_macro_precision": 0.821166267266615,
+  "test_macro_recall": 0.8159127108311981,
   "test_macro_f1": 0.8182433752532994,
   "top_features": [
     "hr",
