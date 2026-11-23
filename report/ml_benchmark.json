@@ -1,0 +1,82 @@
+{
+  "selection_metric": "validation_macro_f1",
+  "best_model": "Decision Tree",
+  "models": {
+    "Decision Tree": {
+      "seed": 42,
+      "selected_depth": 12,
+      "train_accuracy": 0.9814285714285714,
+      "validation_accuracy": 0.7844444444444445,
+      "validation_macro_f1": 0.7948037375091714,
+      "test_accuracy": 0.8111111111111111,
+      "test_macro_precision": 0.821166267266615,
+      "test_macro_recall": 0.8159127108311981,
+      "test_macro_f1": 0.8182433752532994,
+      "top_features": [
+        "hr",
+        "bp",
+        "resp_rate",
+        "spo2"
+      ]
+    },
+    "KNN": {
+      "seed": 42,
+      "features": [
+        "hr",
+        "bp",
+        "resp_rate",
+        "spo2"
+      ],
+      "selected_params": {
+        "k": 9,
+        "weights": "uniform"
+      },
+      "train_accuracy": 0.7280952380952381,
+      "validation_accuracy": 0.6622222222222223,
+      "validation_macro_f1": 0.6552779503861098,
+      "test_accuracy": 0.6422222222222222,
+      "test_macro_precision": 0.636792053661099,
+      "test_macro_recall": 0.6422398308786617,
+      "test_macro_f1": 0.6369956931450523
+    },
+    "Logistic Regression": {
+      "seed": 42,
+      "features": [
+        "hr",
+        "bp",
+        "resp_rate",
+        "spo2"
+      ],
+      "selected_params": {
+        "C": 10.0
+      },
+      "train_accuracy": 0.6580952380952381,
+      "validation_accuracy": 0.68,
+      "validation_macro_f1": 0.6741961273157762,
+      "test_accuracy": 0.6666666666666666,
+      "test_macro_precision": 0.6575333234303823,
+      "test_macro_recall": 0.659711342995547,
+      "test_macro_f1": 0.6576994621955077
+    },
+    "SVM": {
+      "seed": 42,
+      "features": [
+        "hr",
+        "bp",
+        "resp_rate",
+        "spo2"
+      ],
+      "selected_params": {
+        "C": 100.0,
+        "kernel": "rbf"
+      },
+      "train_accuracy": 0.6914285714285714,
+      "validation_accuracy": 0.6888888888888889,
+      "validation_macro_f1": 0.6816198212467302,
+      "test_accuracy": 0.6622222222222223,
+      "test_macro_precision": 0.6562296065379557,
+      "test_macro_recall": 0.6711896258337082,
+      "test_macro_f1": 0.6534247188451279
+    }
+  }
+}

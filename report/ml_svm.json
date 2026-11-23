@@ -1,0 +1,20 @@
+{
+  "seed": 42,
+  "features": [
+    "hr",
+    "bp",
+    "resp_rate",
+    "spo2"
+  ],
+  "selected_params": {
+    "C": 100.0,
+    "kernel": "rbf"
+  },
+  "train_accuracy": 0.6914285714285714,
+  "validation_accuracy": 0.6888888888888889,
+  "validation_macro_f1": 0.6816198212467302,
+  "test_accuracy": 0.6622222222222223,
+  "test_macro_precision": 0.6562296065379557,
+  "test_macro_recall": 0.6711896258337082,
+  "test_macro_f1": 0.6534247188451279
+}
