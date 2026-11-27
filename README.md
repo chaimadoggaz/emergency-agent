@@ -52,9 +52,10 @@ Pour appliquer un événement JSON après le chargement du scénario :
 python -m agent data/scenarios/scenario1.json --event event.json
 ```
 
-L'interface affiche le temps courant et les faits générés. Les modules ML/DL,
-la base de connaissances, la recherche et le planning seront branchés dans la
-boucle d'intégration au fur et à mesure de leur implémentation.
+La CLI exécute le pipeline intégré : faits d'environnement, prédictions ML/DL,
+inférence de la base de connaissances, allocation par Search et génération puis
+validation du plan. Tout plan valide est ensuite exécuté dans la simulation :
+les affectations et la disponibilité des ressources sont mises à jour.
 
 ## Interface visuelle
 
@@ -65,6 +66,25 @@ scénarios inclus dans `data/scenarios/`.
 ```bash
 streamlit run app.py
 ```
+
+Pour tester le scénario C dans l'interface, importer
+`data/scenarios/scenario_c.json`, ouvrir **Événements**, choisir
+**Mise à jour des constantes** pour `P2`, puis saisir FC `110`, TA `95` et
+SpO2 `91`. Le nouveau plan doit transférer P2 vers `ICU1`.
+
+Avec `scenario_full.json`, les ressources du cycle initial sont occupées ou
+indisponibles. Pour obtenir une nouvelle allocation après la détérioration de
+P2, appliquer dans cet ordre, en revenant à **Événements** entre chaque action :
+
+1. **Constantes** : P2, FC `110`, TA `95`, SpO2 `91`.
+2. **Rendre disponible** : catégorie **Lits**, ressource `ICU2`.
+3. **Sortie patient** : P12, ce qui libère le médecin D3.
+
+L'agent peut alors exécuter le nouveau plan et affecter P2 à D3 et ICU2.
+Si tu veux utiliser D7 à la place, rends d'abord ICU2 disponible, puis D7.
+Si D7 a déjà été affecté à P3, rends ICU2 disponible puis fais sortir P3 :
+cela libère D7 et permet à P2, prioritaire et maintenant allouable, de recevoir
+D7 et ICU2.
 
 ## Règles Git
 

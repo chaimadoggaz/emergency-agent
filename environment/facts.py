@@ -26,6 +26,10 @@ def state_to_facts(state: State) -> List[str]:
             facts.append(f"HasSymptom({patient.id},{symptom})")
         if patient.status == "waiting":
             facts.append(f"PatientWaiting({patient.id})")
+        if patient.status == "transferred":
+            facts.append(f"InICU({patient.id})")
+        if patient.monitored:
+            facts.append(f"Monitored({patient.id})")
 
     for doctor in state.doctors.values():
         facts.append(f"Doctor({doctor.id})")

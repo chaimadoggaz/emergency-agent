@@ -5,6 +5,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from dl import InsufficientHistoryError
 from environment.events import apply_event
+from environment.execution import execute_plan
 from environment.facts import state_to_facts
 from environment.models import Patient, State
 
@@ -29,6 +30,30 @@ class Agent:
     make_plan_function: Optional[PlanFunction] = None
     validate_plan_function: Optional[Validator] = None
 
+    @classmethod
+    def with_project_modules(
+        cls, state: State, search_method: str = "astar"
+    ) -> "Agent":
+        """Construit l'agent avec les implémentations réelles du projet."""
+        from dl import dl_predict
+        from logic import KnowledgeBase
+        from ml import ml_predict
+        from planning import make_plan, validate_plan
+        from search import search
+
+        def run_search(requirements: dict, current_state: State) -> dict:
+            return search(requirements, current_state, method=search_method)
+
+        return cls(
+            state=state,
+            ml_predictor=ml_predict,
+            dl_predictor=dl_predict,
+            knowledge_base=KnowledgeBase(),
+            search_function=run_search,
+            make_plan_function=make_plan,
+            validate_plan_function=validate_plan,
+        )
+
     def handle_event(self, event: dict) -> Dict[str, Any]:
         """Applique un événement puis relance un cycle complet."""
         self.state = apply_event(self.state, event)
@@ -36,6 +61,39 @@ class Agent:
 
     def run_cycle(self) -> Dict[str, Any]:
         """Exécute le cycle d'observation, de raisonnement et de planification."""
+        decision = self._compute_cycle()
+        plan = decision["plan"]
+        validation = decision["plan_valid"]
+        if plan and validation is not None and validation[0]:
+            self.state = execute_plan(self.state, plan)
+            current = self._compute_cycle()
+            current.update(
+                {
+                    "allocation": decision["allocation"],
+                    "plan": plan,
+                    "plan_valid": validation,
+                    "execution": {
+                        "executed": True,
+                        "actions": list(plan),
+                        "reason": "Plan validé et appliqué à l'état simulé.",
+                    },
+                }
+            )
+            return current
+
+        if validation is not None and not validation[0]:
+            reason = validation[1]
+        else:
+            reason = "Aucune action validée à exécuter."
+        decision["execution"] = {
+            "executed": False,
+            "actions": [],
+            "reason": reason,
+        }
+        return decision
+
+    def _compute_cycle(self) -> Dict[str, Any]:
+        """Calcule les faits, besoins, allocation et plan sans modifier l'état."""
         facts = state_to_facts(self.state)
         predictions = self._predict()
         all_facts = facts + predictions

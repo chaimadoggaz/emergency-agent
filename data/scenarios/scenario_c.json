@@ -1,0 +1,30 @@
+{
+  "patients": [
+    {
+      "id": "P2",
+      "age": 45,
+      "hr": 85,
+      "bp": 120,
+      "spo2": 97,
+      "temp": 38.2,
+      "resp_rate": 16,
+      "symptoms": ["Fever"],
+      "vitals_history": [
+        [82, 118, 97],
+        [84, 119, 97],
+        [85, 120, 97],
+        [86, 120, 98],
+        [85, 120, 97]
+      ]
+    }
+  ],
+  "doctors": [
+    {"id": "D2", "specialty": "General"}
+  ],
+  "beds": [
+    {"id": "ICU1", "type": "ICU"}
+  ],
+  "nurses": [],
+  "equipment": [],
+  "rooms": []
+}

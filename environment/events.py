@@ -58,6 +58,8 @@ def detect_changes(old_state: State, new_state: State) -> List[str]:
             changes.append("vitals_updated")
         if old_patient.status != new_patient.status:
             changes.append("patient_status_changed")
+        if old_patient.monitored != new_patient.monitored:
+            changes.append("patient_monitoring_changed")
 
     for resources in (
         (old_state.doctors, new_state.doctors),
@@ -105,9 +107,18 @@ def plan_still_valid(plan: Any, state: State) -> bool:
         return False
 
     action_patterns = (
-        (re.compile(r"^AssignDoctor\(([^,]+),([^)]+)\)$"), "doctor"),
-        (re.compile(r"^AssignBed\(([^,]+),([^)]+)\)$"), "bed"),
-        (re.compile(r"^AssignRoom\(([^,]+),([^)]+)\)$"), "room"),
+        (
+            re.compile(r"^(AssignDoctor)\(([^,]+),([^)]+)\)$"),
+            "doctor",
+        ),
+        (
+            re.compile(r"^(ReserveICUBed|ReserveBed|AssignBed)\(([^,]+),([^)]+)\)$"),
+            "bed",
+        ),
+        (
+            re.compile(r"^(AssignRoom)\(([^,]+),([^)]+)\)$"),
+            "room",
+        ),
     )
     for action in plan:
         if not isinstance(action, str):
@@ -115,12 +126,20 @@ def plan_still_valid(plan: Any, state: State) -> bool:
         for pattern, resource_kind in action_patterns:
             match = pattern.match(action)
             if match:
-                patient_id, resource_id = match.groups()
+                verb, patient_id, resource_id = match.groups()
                 if patient_id not in state.patients:
                     return False
                 if not _resource_available(state, resource_id):
                     return False
-                if resource_kind == "bed" and resource_id not in state.beds:
+                if resource_kind == "bed":
+                    bed = state.beds.get(resource_id)
+                    if bed is None or (
+                        verb == "ReserveICUBed" and bed.type != "ICU"
+                    ):
+                        return False
+                elif resource_kind == "doctor" and resource_id not in state.doctors:
+                    return False
+                elif resource_kind == "room" and resource_id not in state.rooms:
                     return False
                 break
     return True
@@ -161,6 +180,25 @@ def _set_resource_availability(
     resource = state.get_resource(resource_id)
     if resource is None:
         raise ValueError(f"Ressource inconnue : {resource_id}")
+    if available:
+        for assignment in state.assignments.values():
+            if resource_id in assignment.values():
+                raise ValueError(
+                    f"La ressource est encore affectée : {resource_id}"
+                )
+    else:
+        for patient_id, assignment in list(state.assignments.items()):
+            assigned_kinds = [
+                kind
+                for kind, assigned_id in assignment.items()
+                if assigned_id == resource_id
+            ]
+            if assigned_kinds:
+                for kind in assigned_kinds:
+                    assignment.pop(kind)
+                if not assignment:
+                    state.assignments.pop(patient_id)
+                state.patients[patient_id].status = "waiting"
     resource.available = available
 
 
@@ -172,6 +210,11 @@ def _update_vitals(state: State, payload: Dict[str, Any]) -> None:
     required = ("hr", "bp", "spo2")
     if any(key not in payload for key in required):
         raise ValueError("VITALS_UPDATE doit contenir hr, bp et spo2.")
+    if patient.status == "discharged":
+        raise ValueError(
+            f"Impossible de mettre à jour les constantes du patient sorti : "
+            f"{patient_id}"
+        )
     patient.hr = payload["hr"]
     patient.bp = payload["bp"]
     patient.spo2 = payload["spo2"]
@@ -180,6 +223,7 @@ def _update_vitals(state: State, payload: Dict[str, Any]) -> None:
     if "resp_rate" in payload:
         patient.resp_rate = payload["resp_rate"]
     patient.vitals_history.append([patient.hr, patient.bp, patient.spo2])
+    patient.status = "waiting"
 
 
 def _discharge_patient(state: State, payload: Dict[str, Any]) -> None:
@@ -187,6 +231,7 @@ def _discharge_patient(state: State, payload: Dict[str, Any]) -> None:
     if not isinstance(patient_id, str) or patient_id not in state.patients:
         raise ValueError(f"Patient inconnu : {patient_id}")
     state.patients[patient_id].status = "discharged"
+    state.patients[patient_id].monitored = False
     assignment = state.assignments.pop(patient_id, None)
     if assignment is None:
         return

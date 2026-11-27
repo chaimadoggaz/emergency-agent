@@ -85,9 +85,14 @@ Les labels exacts sont : `Low`, `Medium`, `High`, `Critical`.
 load_scenario(path) -> State
 apply_event(state, event) -> State
 state_to_facts(state) -> list[str]
+execute_plan(state, plan) -> State
 detect_changes(old_state, new_state)
 plan_still_valid(plan, state)
 ```
+
+Après validation réussie par M5, M1 applique les actions du plan à une copie
+de l'état : affectations, disponibilité des ressources et statut des patients.
+Le plan invalide n'est jamais appliqué.
 
 ### M3 — Machine Learning
 
@@ -180,7 +185,9 @@ restent en attente et ne reçoivent aucune action dans le plan.
 ```
 
 Les champs attendus sont `patients` (`id`, `age`, `hr`, `bp`, `spo2`, `temp`,
-`resp_rate`, `symptoms`, `vitals_history`), `doctors` (`id`, `specialty`),
+`resp_rate`, `symptoms`, `vitals_history`). L'identifiant `id` est la seule
+information d'identité du patient partagée entre les modules. `doctors` contient
+`id` et `specialty`,
 `beds` (`id`, `type` avec `ICU|ER`), `equipment` et `rooms` (`id`, `type`
 avec `Exam|Radiology`).
 
@@ -201,7 +208,13 @@ contient `type`, `time` et `payload`.
 Les payloads utilisent `patient` pour `NEW_PATIENT`, `patient_id` pour
 `VITALS_UPDATE` et `PATIENT_DISCHARGED`, et `resource` pour les changements de
 disponibilité. Une mise à jour des constantes contient `hr`, `bp` et `spo2`,
-avec `temp` et `resp_rate` optionnels.
+avec `temp` et `resp_rate` optionnels. Elle remet un patient actif en attente
+de réévaluation; un patient sorti ne peut pas recevoir de mise à jour.
+
+Un événement `RESOURCE_UNAVAILABLE` sur une ressource affectée retire cette
+affectation et remet le patient en attente afin que l'agent puisse replanifier.
+`RESOURCE_AVAILABLE` ne peut pas rendre disponible une ressource qui est encore
+affectée.
 
 ## Règles v1
 
