@@ -21,7 +21,7 @@ An event only works with a scenario that contains the IDs it uses.
 | `p1_discharged.json` | `three_patients_one_critical`, `full_hospital_12_patients` | P1's doctor is freed and given to a waiting patient |
 | `icu1_unavailable.json` | any | ICU1 removed; whoever holds it goes back to waiting |
 
-Wrong pairs are rejected with a message, e.g. `p1_discharged` on `single_patient_deterioration` → "Patient inconnu : P1".
+Wrong pairs are rejected with a message, e.g. `p1_discharged` on `single_patient_deterioration` → "Unknown patient: P1".
 
 ## Run
 
@@ -29,7 +29,7 @@ Wrong pairs are rejected with a message, e.g. `p1_discharged` on `single_patient
 # CLI
 python -m agent demo/scenarios/single_patient_deterioration.json --event demo/events/p2_vitals_deterioration.json
 
-# UI: import a scenario, then Événements → Importer JSON (or fill a form)
+# UI: import a scenario, then Events → Import JSON (or fill a form)
 streamlit run app.py
 ```
 

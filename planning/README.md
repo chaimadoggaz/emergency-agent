@@ -1,19 +1,19 @@
-# planning/ : planification d'actions (M5)
+# planning/: action planning (M5)
 
-Ce module transforme une allocation en **séquence ordonnée d'actions** et vérifie qu'elle est valide. La recherche choisit *quelle* configuration obtenir ; le planificateur détermine *comment* y arriver en respectant les préconditions.
+This module turns an allocation into an **ordered sequence of actions** and checks that it is valid. Search decides *which* configuration to reach; the planner decides *how* to get there while respecting preconditions.
 
-## Utilisation
+## Usage
 
 ```python
 from planning import make_plan, validate_plan
 
-plan = make_plan(allocation, state)          # liste de chaînes
-ok, reason = validate_plan(plan, state)      # (True, "Plan valide") ou (False, raison)
+plan = make_plan(allocation, state)          # list of strings
+ok, reason = validate_plan(plan, state)      # (True, "Plan is valid") or (False, reason)
 ```
 
-`allocation` est la sortie de `search()`. Les clés qui ne sont pas des patients (`cost`, `expanded`, `duration_ms`, `method`, `unallocated`) sont ignorées. Les patients non servis ne reçoivent aucune action.
+`allocation` is the output of `search()`. Keys that are not patients (`cost`, `expanded`, `duration_ms`, `method`, `unallocated`) are ignored. Patients who were not served get no actions.
 
-### Exemple de plan
+### Example plan
 
 ```
 AssignDoctor(P1,D1)
@@ -28,37 +28,37 @@ UrgentEvaluation(P3)
 
 ## Actions
 
-| Action | Préconditions | Effets |
+| Action | Preconditions | Effects |
 |---|---|---|
-| `AssignDoctor(p,d)` | Patient en attente, `d` est un médecin disponible, pas encore de médecin pour `p` | `DoctorAssigned(p,d)`, `d` indisponible |
-| `ReserveICUBed(p,b)` | Patient en attente, `b` est un lit ICU disponible | `BedAssigned(p,b)`, `PatientAssignedToICU(p)`, `b` indisponible |
-| `ReserveBed(p,b)` | Patient en attente, `b` est un lit disponible | `BedAssigned(p,b)`, `b` indisponible |
-| `AssignRoom(p,s)` | Patient en attente, `s` est une salle disponible | `RoomAssigned(p,s)`, `s` indisponible |
-| `UrgentEvaluation(p)` | Patient en attente, médecin affecté | `Evaluated(p)` |
-| `TransferToICU(p)` | Lit ICU réservé, patient évalué | `InICU(p)`, statut `transferred` |
-| `StartMonitoring(p)` | Lit réservé, patient évalué | `Monitored(p)` |
-| `CancelReservation(p,r)` | `r` est actuellement réservée pour `p` | `r` redevient disponible |
+| `AssignDoctor(p,d)` | Patient waiting, `d` is an available doctor, `p` has no doctor yet | `DoctorAssigned(p,d)`, `d` unavailable |
+| `ReserveICUBed(p,b)` | Patient waiting, `b` is an available ICU bed | `BedAssigned(p,b)`, `PatientAssignedToICU(p)`, `b` unavailable |
+| `ReserveBed(p,b)` | Patient waiting, `b` is an available bed | `BedAssigned(p,b)`, `b` unavailable |
+| `AssignRoom(p,s)` | Patient waiting, `s` is an available room | `RoomAssigned(p,s)`, `s` unavailable |
+| `UrgentEvaluation(p)` | Patient waiting, doctor assigned | `Evaluated(p)` |
+| `TransferToICU(p)` | ICU bed reserved, patient evaluated | `InICU(p)`, status `transferred` |
+| `StartMonitoring(p)` | Bed reserved, patient evaluated | `Monitored(p)` |
+| `CancelReservation(p,r)` | `r` is currently reserved for `p` | `r` becomes available again |
 
-Les schémas complets sont dans `actions.py` ; `python -m planning.actions` génère le tableau en Markdown.
-Après validation réussie, l'agent M1 exécute les actions sur une copie de
-l'état et conserve les affectations ainsi que les changements de disponibilité.
+The full schemas are in `actions.py`; `python -m planning.actions` generates the table in Markdown.
+After a successful validation, the M1 agent executes the actions on a copy of
+the state and keeps the assignments as well as the availability changes.
 
-## Construction du plan (`make_plan`)
+## Building the plan (`make_plan`)
 
-1. **Annulations d'abord** : pour chaque patient en attente qui détient une ressource différente de celle de la nouvelle allocation, `CancelReservation` est émise (cas du re-planning après un changement).
-2. **Puis, patient par patient** (par priorité décroissante) : affectation du médecin, réservation du lit (ICU ou non), de la salle, évaluation, transfert ICU si besoin, surveillance.
-3. Une ressource **déjà détenue** par le patient n'est pas réservée une seconde fois.
-4. Un patient sans lit n'a ni réservation de lit, ni transfert, ni surveillance.
+1. **Cancellations first**: for each waiting patient who holds a resource different from the one in the new allocation, a `CancelReservation` is emitted (the replanning case after a change).
+2. **Then, patient by patient** (by decreasing priority): assign the doctor, reserve the bed (ICU or not) and the room, evaluate, transfer to ICU if needed, monitor.
+3. A resource **already held** by the patient is not reserved a second time.
+4. A patient without a bed gets no bed reservation, no transfer and no monitoring.
 
 ## Validation (`validate_plan`)
 
-Le plan est rejoué sur une **copie** de l'état. La première action dont une précondition échoue est rejetée avec la raison : patient ou ressource inconnus, ressource indisponible, mauvais type de ressource (médecin, lit, salle, lit ICU), patient non en attente, ressource déjà affectée, annulation d'une réservation inexistante, transfert ou surveillance avant évaluation, évaluation sans médecin.
+The plan is replayed on a **copy** of the state. The first action whose precondition fails is rejected with the reason: unknown patient or resource, unavailable resource, wrong resource type (doctor, bed, room, ICU bed), patient not waiting, resource already assigned, cancelling a reservation that does not exist, transfer or monitoring before evaluation, evaluation without a doctor.
 
-## Limites connues
+## Known limitations
 
-- `make_plan` ne reçoit pas les besoins du patient (signature figée dans `contracts.md`) : `UrgentEvaluation` est donc émise pour tout patient servi.
-- La précondition `CriticalRisk(p)` de `ReserveICUBed` n'est pas vérifiée ici. Elle est garantie en amont, car la recherche ne propose un lit ICU qu'aux patients qui le requièrent.
-- `RoomAssigned` et `Evaluated` sont des prédicats internes au planificateur : ils n'apparaissent pas dans `contracts.md`.
+- `make_plan` does not receive the patient's needs (signature fixed in `contracts.md`), so `UrgentEvaluation` is emitted for every served patient.
+- The `CriticalRisk(p)` precondition of `ReserveICUBed` is not checked here. It is guaranteed upstream, because search only offers an ICU bed to patients who require one.
+- `RoomAssigned` and `Evaluated` are predicates internal to the planner: they do not appear in `contracts.md`.
 
 ## Tests
 

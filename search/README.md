@@ -1,8 +1,8 @@
-# search/ : recherche et allocation de ressources (M5)
+# search/: search and resource allocation (M5)
 
-Ce module choisit **quelle allocation** de médecins, de lits et de salles donner aux patients en attente. Il implémente UCS et A* sur un problème d'allocation avec ressources limitées.
+This module decides **which allocation** of doctors, beds and rooms to give to waiting patients. It implements UCS and A* on an allocation problem with limited resources.
 
-## Utilisation
+## Usage
 
 ```python
 from environment.loader import load_scenario
@@ -10,23 +10,23 @@ from search import search
 
 state = load_scenario("demo/scenarios/three_patients_one_critical.json")
 
-# requirements vient de kb.get_requirements() (M2)
-allocation = search(requirements, state, method="astar")   # ou "ucs"
+# requirements comes from kb.get_requirements() (M2)
+allocation = search(requirements, state, method="astar")   # or "ucs"
 ```
 
-### Entrées
+### Inputs
 
-- `requirements` : dictionnaire `{patient: besoins}`. Clés utilisées : `icu`, `bed` (`"ICU"`, `"ER"` ou `None`), `specialty`, `specialties`, `room` (`"Exam"`, `"Radiology"` ou `None`), `urgent`, `waiting`, `priority`.
-- `state` : état de l'environnement (M1). Seuls les patients dont le statut est `waiting` sont pris en compte.
-- `method` : `"astar"` (par défaut) ou `"ucs"`.
+- `requirements`: dictionary `{patient: needs}`. Keys used: `icu`, `bed` (`"ICU"`, `"ER"` or `None`), `specialty`, `specialties`, `room` (`"Exam"`, `"Radiology"` or `None`), `urgent`, `waiting`, `priority`.
+- `state`: environment state (M1). Only patients whose status is `waiting` are considered.
+- `method`: `"astar"` (default) or `"ucs"`.
 
-### Sortie
+### Output
 
 ```python
 {
   "P1": {"doctor": "D1", "bed": "ICU1"},
   "P3": {"doctor": "D2", "bed": None, "room": "EXAM1"},
-  "unallocated": ["P2"],      # patients restés en attente
+  "unallocated": ["P2"],      # patients still waiting
   "cost": 1026,
   "expanded": 5,
   "duration_ms": 0.12,
@@ -34,40 +34,40 @@ allocation = search(requirements, state, method="astar")   # ou "ucs"
 }
 ```
 
-Un patient non servi n'apparaît pas comme clé : il figure seulement dans `unallocated`. La clé `room` n'existe que si une salle est requise.
+A patient who is not served does not appear as a key: they are only listed in `unallocated`. The `room` key exists only if a room is required.
 
-## Formulation du problème
+## Problem formulation
 
-| Élément | Définition |
+| Element | Definition |
 |---|---|
-| **État** | Index du prochain patient + patients servis + médecins, lits et salles déjà utilisés |
-| **Ordre de traitement** | Priorité décroissante, ce qui supprime les permutations équivalentes |
-| **Actions** | Pour le patient courant : une affectation `(médecin, lit, salle)` compatible avec ses besoins, ou l'option « sauter » |
-| **Transition** | Les ressources choisies deviennent utilisées pour la suite |
-| **Test de but** | Tous les patients ont été traités (servis ou sautés) |
-| **Contraintes dures** | Une ressource n'est affectée qu'à un patient ; seules les ressources disponibles sont utilisables (un patient peut garder sa ressource actuelle lors d'un re-planning) ; un patient qui requiert l'ICU n'a que des lits ICU |
+| **State** | Index of the next patient + served patients + doctors, beds and rooms already used |
+| **Processing order** | Decreasing priority, which removes equivalent permutations |
+| **Actions** | For the current patient: an assignment `(doctor, bed, room)` compatible with their needs, or the "skip" option |
+| **Transition** | The chosen resources become used for the rest of the search |
+| **Goal test** | Every patient has been processed (served or skipped) |
+| **Hard constraints** | A resource is assigned to at most one patient; only available resources can be used (a patient may keep their current resource during replanning); a patient who requires the ICU only gets ICU beds |
 
-## Fonction de coût
+## Cost function
 
-| Cas | Coût |
+| Case | Cost |
 |---|---|
-| Prise en charge d'un patient | `max(1, priorité // 2)` |
-| Médecin dont la spécialité ne correspond pas | `+20` |
-| Patient non servi (saut) | `priorité × 1000 + 25 × nombre de ressources requises` |
+| Serving a patient | `max(1, priority // 2)` |
+| Doctor whose specialty does not match | `+20` |
+| Unserved patient (skip) | `priority × 1000 + 25 × number of required resources` |
 
-Le coût de saut est volontairement très supérieur aux autres : servir un patient prioritaire passe toujours avant d'éviter une pénalité de spécialité. À priorité égale, un patient qui a plus d'exigences (salle, spécialité, urgence) est servi avant les autres.
+The skip cost is deliberately much higher than the others: serving a high-priority patient always comes before avoiding a specialty penalty. At equal priority, a patient with more requirements (room, specialty, urgency) is served before the others.
 
-## Heuristique de A*
+## A* heuristic
 
-`h(n)` est la somme, pour chaque patient restant, du minimum entre son coût individuel minimal (meilleure affectation possible) et sa pénalité de saut, **sans tenir compte des conflits de ressources entre patients**.
+`h(n)` is the sum, over each remaining patient, of the minimum between their individual minimum cost (best possible assignment) and their skip penalty, **ignoring resource conflicts between patients**.
 
-**Admissibilité.** Relâcher les conflits ne peut que diminuer le coût : `h(n)` est donc inférieure ou égale au coût réel restant. Elle est aussi cohérente, car chaque pas coûte au moins le minimum individuel du patient traité. A* trouve donc le même coût optimal qu'UCS, avec moins d'états explorés.
+**Admissibility.** Relaxing conflicts can only lower the cost, so `h(n)` is less than or equal to the true remaining cost. It is also consistent, because each step costs at least the individual minimum of the patient being processed. A* therefore finds the same optimal cost as UCS, while exploring fewer states.
 
-## Limites connues
+## Known limitations
 
-- Un patient ne peut être pris en charge sans médecin libre.
-- Si aucun lit ICU n'est libre, un patient critique est sauté et non placé en lit ER.
-- Le coût de prise en charge ne modélise pas le temps d'attente réel.
+- A patient cannot be served without a free doctor.
+- If no ICU bed is free, a critical patient is skipped rather than placed in an ER bed.
+- The serving cost does not model actual waiting time.
 
 ## Tests
 

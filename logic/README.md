@@ -1,59 +1,60 @@
-# M2 — Moteur logique
+# M2 — Logic engine
 
-Le module `logic/` permet à l'agent de **raisonner** sur ce qu'il sait et
-d'**expliquer** ses conclusions. Il reçoit des faits (environnement M1 +
-prédictions ML/DL de M3/M4), applique des règles, et produit les besoins de
-chaque patient pour la recherche (M5).
+The `logic/` module lets the agent **reason** about what it knows and
+**explain** its conclusions. It receives facts (M1 environment + ML/DL
+predictions from M3/M4), applies rules, and produces each patient's
+requirements for search (M5).
 
-Tout est écrit en Python pur : unification, chaînage avant et résolution sont
-implémentés à la main, sans bibliothèque de logique (exigence du guide, §5.5).
+Everything is written in pure Python: unification, forward chaining and
+resolution are implemented by hand, with no logic library (a requirement of the
+project guide, §5.5).
 
-> Système de simulation et d'aide à la décision à but pédagogique. Il ne
-> fournit aucun diagnostic ni recommandation médicale réelle.
+> An educational simulation and decision-support system. It does not provide
+> any real diagnosis or medical recommendation.
 
 ---
 
-## Sommaire
+## Contents
 
-1. [Place dans l'agent](#1-place-dans-lagent)
-2. [Démarrage rapide](#2-démarrage-rapide)
-   - [Lancer une démo pour tester le module](#lancer-une-démo-pour-tester-le-module)
-   - [Exemple d'exécution de demo.py](#exemple-dexécution-de-demopy)
+1. [Role in the agent](#1-role-in-the-agent)
+2. [Quick start](#2-quick-start)
+   - [Run a demo to test the module](#run-a-demo-to-test-the-module)
+   - [Example run of demo.py](#example-run-of-demopy)
 3. [API](#3-api)
-4. [Syntaxe des faits et des règles](#4-syntaxe-des-faits-et-des-règles)
-5. [Organisation des fichiers](#5-organisation-des-fichiers)
+4. [Fact and rule syntax](#4-fact-and-rule-syntax)
+5. [File layout](#5-file-layout)
 6. [Unification](#6-unification)
-7. [Chaînage avant (déduction)](#7-chaînage-avant-déduction)
-8. [Résolution par réfutation](#8-résolution-par-réfutation)
-9. [Base de règles v1](#9-base-de-règles-v1)
-10. [Politique de conflit ML / DL](#10-politique-de-conflit-ml--dl)
-11. [Besoins transmis à M5](#11-besoins-transmis-à-m5)
-12. [Intégration avec l'agent (M1)](#12-intégration-avec-lagent-m1)
+7. [Forward chaining (deduction)](#7-forward-chaining-deduction)
+8. [Resolution by refutation](#8-resolution-by-refutation)
+9. [Rule base v1](#9-rule-base-v1)
+10. [ML / DL conflict policy](#10-ml--dl-conflict-policy)
+11. [Requirements passed to M5](#11-requirements-passed-to-m5)
+12. [Integration with the agent (M1)](#12-integration-with-the-agent-m1)
 13. [Tests](#13-tests)
-14. [Limites connues](#14-limites-connues)
+14. [Known limitations](#14-known-limitations)
 
 ---
 
-## 1. Place dans l'agent
+## 1. Role in the agent
 
 ```text
 M1 state_to_facts ─┐
-                   ├─► KnowledgeBase ─► chaînage avant ─► get_requirements() ─► M5 search
+                   ├─► KnowledgeBase ─► forward chaining ─► get_requirements() ─► M5 search
 M3/M4 ML_Risk,     │        │
-      DL_Risk ─────┘        └─► query() : preuve par résolution (traces pour le rapport/démo)
+      DL_Risk ─────┘        └─► query(): proof by resolution (traces for the report/demo)
 ```
 
-- Le **chaînage avant** répond à « que puis-je conclure de tout ce que je
-  sais ? ». Il tourne à chaque cycle de l'agent.
-- La **résolution** répond à « cette affirmation précise est-elle prouvable,
-  et comment ? ». Elle sert aux preuves formelles et aux explications.
+- **Forward chaining** answers "what can I conclude from everything I
+  know?". It runs on every agent cycle.
+- **Resolution** answers "is this specific statement provable, and how?". It
+  is used for formal proofs and explanations.
 
-## 2. Démarrage rapide
+## 2. Quick start
 
 ```python
 from logic import KnowledgeBase
 
-kb = KnowledgeBase()                       # charge automatiquement RULES_V1
+kb = KnowledgeBase()                       # loads RULES_V1 automatically
 kb.add_facts([
     "Patient(P1)",
     "HasSymptom(P1,ChestPain)",
@@ -61,82 +62,77 @@ kb.add_facts([
     "DL_Risk(P1,Critical,0.91)",
 ])
 
-derived, trace = kb.forward_chain()        # faits dérivés + trace
-ok, proof = kb.query("RequiresICU(P1)")    # (True, trace de résolution)
+derived, trace = kb.forward_chain()        # derived facts + trace
+ok, proof = kb.query("RequiresICU(P1)")    # (True, resolution trace)
 print("\n".join(kb.explain("RequiresICU(P1)")))
 print(kb.get_requirements())
 ```
 
-### Lancer une démo pour tester le module
+### Run a demo to test the module
 
-Toutes les commandes se lancent **depuis la racine du projet**
-(`emergency-agent/`), après `pip install -r requirements.txt`.
+All commands are run **from the project root** (`emergency-agent/`), after
+`pip install -r requirements.txt`.
 
-**1. Démo en console (aucune dépendance en dehors de Python)**
+**1. Console demo (no dependencies beyond Python)**
 
 ```bash
 python -m logic.demo
 ```
 
-Le script charge le scénario A (`demo/scenarios/three_patients_one_critical.json`) avec le
-loader de M1, ajoute des prédictions ML/DL écrites à la main (en attendant
-M3/M4), puis affiche dans l'ordre :
+The script loads scenario A (`demo/scenarios/three_patients_one_critical.json`)
+with the M1 loader, adds hand-written ML/DL predictions (so the demo does not
+depend on the M3/M4 models), then prints, in order:
 
-| Section | Contenu |
+| Section | Content |
 |---|---|
-| 1 | 3 exemples d'unification (2 succès, 1 échec) |
-| 2 | Conversion de chaque règle en clause |
-| 3 | Trace complète du chaînage avant |
-| 4 | 3 arbres de déduction (`explain`) |
-| 5 | 3 preuves par résolution : vraie, fausse, avec variable |
-| 6 | Politique de conflit ML/DL |
-| 7 | Besoins transmis à M5 (JSON) |
+| 1 | 3 unification examples (2 successes, 1 failure) |
+| 2 | Conversion of each rule into a clause |
+| 3 | Full forward-chaining trace |
+| 4 | 3 derivation trees (`explain`) |
+| 5 | 3 resolution proofs: true, false, with a variable |
+| 6 | ML/DL conflict policy |
+| 7 | Requirements passed to M5 (JSON) |
 
-Pour garder les traces dans un fichier (utile pour le rapport) :
+To save the traces to a file (useful for the report):
 
 ```bash
 python -m logic.demo > report/traces_m2.txt
 ```
 
-Sous Windows, si la console affiche mal les accents :
+On Windows, if the console garbles non-ASCII characters:
 
 ```powershell
 $env:PYTHONIOENCODING="utf-8"; python -m logic.demo
 ```
 
-**2. Tests automatiques**
+**2. Automated tests**
 
 ```bash
 python -m pytest tests/test_logic.py -v
 ```
 
-**3. Démo dans l'interface graphique**
+**3. Demo in the graphical interface**
 
 ```bash
 streamlit run app.py
 ```
 
-1. Importer `demo/scenarios/three_patients_one_critical.json`.
-2. Section **Base de connaissances et inférence** : ouvrir *Preuves ML / DL
-   saisies à la main* et coller :
-   ```text
-   ML_Risk(P1,High,0.87)
-   DL_Risk(P1,Critical,0.91)
-   ```
-3. Parcourir les onglets : *Faits dérivés*, *Trace du chaînage avant*,
-   *Explication* (choisir `RequiresICU(P1)`), *Requête (résolution)* (taper
-   `RequiresICU(P1)` puis **Prouver**), *Règles*.
-4. Vérifier le tableau **Requirements déduits** : P1 doit être `Critical`,
-   priorité 10, USI.
-5. Tester le conflit ML/DL : remplacer les preuves par
-   `ML_Risk(P1,Critical,0.95)` et `DL_Risk(P1,Medium,0.7)`. Un avertissement
-   de conflit apparaît et P1 n'est plus critique par ce chemin (il reste
-   `High` grâce à douleur thoracique + TA basse).
-6. Tester la replanification : bouton **Événements**, puis
-   *Mise à jour des constantes* ; la KB est reconstruite et les conclusions
-   recalculées.
+1. Import `demo/scenarios/three_patients_one_critical.json`.
+2. Open the **Reasoning** step. **Risk predictions** lists the `ML_Risk` /
+   `DL_Risk` facts produced by the M3/M4 models, and **Derived conclusions**
+   lists the facts obtained by forward chaining. Any ML/DL conflict is shown
+   as a warning.
+3. Expand the sections below: *Inference trace*, *Explain a conclusion*
+   (choose `RequiresICU(P1)` if it was derived), *Prove a query by resolution*
+   (type `RequiresICU(P1)` and click **Prove**), and *Rules*.
+4. Check the **Inferred needs** table: each patient's risk, priority, ICU
+   need, specialty and room.
+5. To see the ML/DL conflict policy with fixed values, run
+   `python -m logic.demo` (section 6).
+6. Test replanning: go to **Events**, then *Vital signs*; the KB is rebuilt
+   and the conclusions are recomputed.
 
-**4. Petit test interactif en Python**
+**4. Quick interactive test in Python**
 
 ```python
 from logic import KnowledgeBase
@@ -145,35 +141,35 @@ kb = KnowledgeBase()
 kb.add_facts(["Patient(P1)", "DL_Risk(P1,Critical,0.91)"])
 ok, trace = kb.query("RequiresICU(P1)")
 print(ok)                 # True
-print("\n".join(trace))   # trace de résolution
+print("\n".join(trace))   # resolution trace
 ```
 
-### Exemple d'exécution de demo.py
+### Example run of demo.py
 
-Sortie réelle de `python -m logic.demo` (extraits ; les parties coupées sont
-signalées par `...`) :
+Actual output of `python -m logic.demo` (excerpts; omitted parts are marked
+with `...`):
 
 ```text
 ======================================================================
 1. Unification
 ======================================================================
-Unifier RequiresSpecialist(x,Cardiology) et RequiresSpecialist(P1,Cardiology)
+Unify RequiresSpecialist(x,Cardiology) and RequiresSpecialist(P1,Cardiology)
   x := P1
-  Cardiology = Cardiology : déjà identiques
-  succès : theta = {x/P1}
+  Cardiology = Cardiology: already identical
+  success: theta = {x/P1}
 
-Unifier DL_Risk(x,Critical,p) et DL_Risk(P1,Critical,0.91)
+Unify DL_Risk(x,Critical,p) and DL_Risk(P1,Critical,0.91)
   x := P1
-  Critical = Critical : déjà identiques
+  Critical = Critical: already identical
   p := 0.91
-  succès : theta = {p/0.91, x/P1}
+  success: theta = {p/0.91, x/P1}
 
-Unifier HasSymptom(x,ChestPain) et HasSymptom(P2,Fever)
+Unify HasSymptom(x,ChestPain) and HasSymptom(P2,Fever)
   x := P2
-  échec : constantes différentes ChestPain != Fever
+  failure: different constants ChestPain != Fever
 
 ======================================================================
-2. Règles en forme clausale
+2. Rules in clausal form
 ======================================================================
 R1: DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
     = ~(DL_Risk(x,Critical,p) AND p>0.8) | CriticalRisk(x)
@@ -184,103 +180,103 @@ R2: ML_Risk(x,Critical,p) AND p>0.8 AND NoDLConflict(x) -> CriticalRisk(x)
 ...
 
 ======================================================================
-3. Chaînage avant (scénario A)
+3. Forward chaining (scenario A)
 ======================================================================
-=== Chaînage avant ===
-Faits de politique : NoDLConflict(P1)
-[itération 1] R1: DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
+=== Forward chaining ===
+Policy facts: NoDLConflict(P1)
+[iteration 1] R1: DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
     theta = {p/0.91, x/P1}
-    à partir de DL_Risk(P1,Critical,0.91), 0.91>0.8
+    from DL_Risk(P1,Critical,0.91), 0.91>0.8
     => CriticalRisk(P1)
-[itération 1] R3: ML_Risk(x,High,p) AND p>0.7 -> HighRisk(x)
+[iteration 1] R3: ML_Risk(x,High,p) AND p>0.7 -> HighRisk(x)
     theta = {p/0.87, x/P1}
-    à partir de ML_Risk(P1,High,0.87), 0.87>0.7
+    from ML_Risk(P1,High,0.87), 0.87>0.7
     => HighRisk(P1)
-[itération 1] R6: HighRisk(x) -> RequiresUrgentEvaluation(x)
+[iteration 1] R6: HighRisk(x) -> RequiresUrgentEvaluation(x)
     theta = {x/P1}
-    à partir de HighRisk(P1)
+    from HighRisk(P1)
     => RequiresUrgentEvaluation(P1)
-[itération 1] R8: CriticalRisk(x) -> RequiresICU(x)
+[iteration 1] R8: CriticalRisk(x) -> RequiresICU(x)
     theta = {x/P1}
-    à partir de CriticalRisk(P1)
+    from CriticalRisk(P1)
     => RequiresICU(P1)
 ...
-[itération 1] R16: HasSymptom(x,AbdominalPain) -> RequiresRoom(x,Exam)
+[iteration 1] R16: HasSymptom(x,AbdominalPain) -> RequiresRoom(x,Exam)
     theta = {x/P3}
-    à partir de HasSymptom(P3,AbdominalPain)
+    from HasSymptom(P3,AbdominalPain)
     => RequiresRoom(P3,Exam)
-Point fixe atteint après 2 itération(s) : 9 fait(s) dérivé(s).
+Fixed point reached after 2 iteration(s): 9 derived fact(s).
 
 ======================================================================
-4. Arbres de déduction
+4. Derivation trees
 ======================================================================
 RequiresICU(P1)   [R8, theta = {x/P1}]
   CriticalRisk(P1)   [R1, theta = {p/0.91, x/P1}]
-    DL_Risk(P1,Critical,0.91)   [fait]
-    0.91>0.8   [prédicat intégré : vrai]
+    DL_Risk(P1,Critical,0.91)   [fact]
+    0.91>0.8   [built-in predicate: true]
 
 RequiresSpecialist(P1,Cardiology)   [R10, theta = {x/P1}]
-  HasSymptom(P1,ChestPain)   [fait]
+  HasSymptom(P1,ChestPain)   [fact]
 
 RequiresRoom(P3,Exam)   [R16, theta = {x/P3}]
-  HasSymptom(P3,AbdominalPain)   [fait]
+  HasSymptom(P3,AbdominalPain)   [fact]
 
 ======================================================================
-5. Résolution
+5. Resolution
 ======================================================================
-Requête : RequiresICU(P1) ?
-On ajoute la négation de la requête à la KB : ~RequiresICU(P1)
-Recherche d'une réfutation (résolution linéaire) :
-Étape 1 :
-  clause but    : ~RequiresICU(P1)
-  résolue avec  : ~CriticalRisk(x_1) | RequiresICU(x_1)   [R8]
-  unificateur   : {x_1/P1}
-  résolvante    : ~CriticalRisk(P1)
-Étape 2 :
-  clause but    : ~CriticalRisk(P1)
-  résolue avec  : ~DL_Risk(x_2,Critical,p_2) | ~(p_2>0.8) | CriticalRisk(x_2)   [R1]
-  unificateur   : {x_2/P1}
-  résolvante    : ~DL_Risk(P1,Critical,p_2) | ~(p_2>0.8)
-Étape 3 :
-  clause but    : ~DL_Risk(P1,Critical,p_2) | ~(p_2>0.8)
-  résolue avec  : DL_Risk(P1,Critical,0.91)   [fait]
-  unificateur   : {p_2/0.91}
-  résolvante    : ~(0.91>0.8)
-Étape 4 :
-  clause but    : ~(0.91>0.8)
-  résolue avec  : prédicat intégré : 0.91>0.8 est VRAI
-  unificateur   : {}
-  résolvante    : [] (clause vide)
-Clause vide obtenue : KB AND ~Q est insatisfiable, donc KB |= RequiresICU(P1)
---> résultat : True
+Query: RequiresICU(P1)?
+Add the negated query to the KB: ~RequiresICU(P1)
+Searching for a refutation (linear resolution):
+Step 1:
+  goal clause   : ~RequiresICU(P1)
+  resolved with : ~CriticalRisk(x_1) | RequiresICU(x_1)   [R8]
+  unifier       : {x_1/P1}
+  resolvent     : ~CriticalRisk(P1)
+Step 2:
+  goal clause   : ~CriticalRisk(P1)
+  resolved with : ~DL_Risk(x_2,Critical,p_2) | ~(p_2>0.8) | CriticalRisk(x_2)   [R1]
+  unifier       : {x_2/P1}
+  resolvent     : ~DL_Risk(P1,Critical,p_2) | ~(p_2>0.8)
+Step 3:
+  goal clause   : ~DL_Risk(P1,Critical,p_2) | ~(p_2>0.8)
+  resolved with : DL_Risk(P1,Critical,0.91)   [fact]
+  unifier       : {p_2/0.91}
+  resolvent     : ~(0.91>0.8)
+Step 4:
+  goal clause   : ~(0.91>0.8)
+  resolved with : built-in predicate: 0.91>0.8 is TRUE
+  unifier       : {}
+  resolvent     : [] (empty clause)
+Empty clause derived: KB AND ~Q is unsatisfiable, therefore KB |= RequiresICU(P1)
+--> result: True
 
-Requête : RequiresICU(P2) ?
-On ajoute la négation de la requête à la KB : ~RequiresICU(P2)
-Recherche d'une réfutation (résolution linéaire) :
-Exploration :
-  ~RequiresICU(P2) résolu avec R8
-    ~CriticalRisk(P2) résolu avec R1
-      aucune clause ne contient DL_Risk(P2,Critical,p_2) positif -> échec de la branche
-    ~CriticalRisk(P2) résolu avec R2
-      aucune clause ne contient ML_Risk(P2,Critical,p_3) positif -> échec de la branche
-Aucune clause vide n'a pu être dérivée : RequiresICU(P2) ne découle pas de la KB.
---> résultat : False
+Query: RequiresICU(P2)?
+Add the negated query to the KB: ~RequiresICU(P2)
+Searching for a refutation (linear resolution):
+Exploration:
+  ~RequiresICU(P2) resolved with R8
+    ~CriticalRisk(P2) resolved with R1
+      no clause contains DL_Risk(P2,Critical,p_2) as a positive literal -> branch fails
+    ~CriticalRisk(P2) resolved with R2
+      no clause contains ML_Risk(P2,Critical,p_3) as a positive literal -> branch fails
+No empty clause could be derived: RequiresICU(P2) does not follow from the KB.
+--> result: False
 
-Requête : RequiresSpecialist(P3,s) ?
+Query: RequiresSpecialist(P3,s)?
 ...
-Réponse : RequiresSpecialist(P3,Surgery)   {s/Surgery}
---> résultat : True
+Answer: RequiresSpecialist(P3,Surgery)   {s/Surgery}
+--> result: True
 
 ======================================================================
-6. Politique de conflit ML/DL
+6. ML/DL conflict policy
 ======================================================================
-=== Chaînage avant ===
-Conflit P9 : ML=Critical, DL=Medium -> politique : le DL prime, le Critical du ML est ignoré pour la criticité.
-Point fixe atteint après 1 itération(s) : 0 fait(s) dérivé(s).
-CriticalRisk(P9) dérivé ? False
+=== Forward chaining ===
+Conflict P9: ML=Critical, DL=Medium -> policy: DL takes precedence, the ML Critical label is ignored for criticality.
+Fixed point reached after 1 iteration(s): 0 derived fact(s).
+CriticalRisk(P9) derived? False
 
 ======================================================================
-7. Besoins transmis à la recherche (M5)
+7. Requirements passed to search (M5)
 ======================================================================
 {
   "P1": {
@@ -299,218 +295,217 @@ CriticalRisk(P9) dérivé ? False
 }
 ```
 
-**Comment lire ce résultat :**
+**How to read this output:**
 
-- Section 3 : la prédiction DL (`0.91 > 0.8`) rend P1 critique, ce qui
-  entraîne l'USI ; les symptômes donnent les spécialistes et la salle.
-- Section 5 : la preuve de `RequiresICU(P1)` remonte jusqu'au fait
-  `DL_Risk(P1,Critical,0.91)` (critère « done when » du guide pour M2).
-- Section 6 : un ML `Critical` contredit par le DL ne rend pas le patient
-  critique.
-- Section 7 : P1 passe en premier (priorité 10) et demande l'USI et un
-  cardiologue.
+- Section 3: the DL prediction (`0.91 > 0.8`) makes P1 critical, which leads
+  to the ICU; the symptoms give the specialists and the room.
+- Section 5: the proof of `RequiresICU(P1)` goes all the way back to the fact
+  `DL_Risk(P1,Critical,0.91)` (the guide's "done when" criterion for M2).
+- Section 6: an ML `Critical` contradicted by the DL does not make the patient
+  critical.
+- Section 7: P1 goes first (priority 10) and needs the ICU and a
+  cardiologist.
 
 ## 3. API
 
-Signatures conformes à [contracts.md](../contracts.md).
+Signatures follow [contracts.md](../contracts.md).
 
-| Méthode | Retour | Rôle |
+| Method | Returns | Purpose |
 |---|---|---|
-| `KnowledgeBase(rules=None, load_default_rules=True)` | — | Crée la KB ; charge `RULES_V1` par défaut |
-| `add_fact(str)` / `add_facts(list[str])` | — | Ajoute des faits clos ; doublons ignorés |
-| `add_rule(str)` / `add_rules(list[str])` | — | Ajoute des règles, nommées `R1`, `R2`, … ; doublons ignorés |
-| `reset_facts()` | — | Vide les faits, garde les règles (à appeler à chaque cycle) |
-| `forward_chain()` | `(list[str], list[str])` | Faits dérivés + trace de déduction |
-| `query("RequiresICU(P1)")` | `(bool, list[str])` | Preuve par résolution + trace |
-| `explain("RequiresICU(P1)")` | `list[str]` | Arbre de déduction d'un fait dérivé |
-| `get_requirements()` | `dict` | Besoins par patient pour M5 (§11) |
-| `clauses()` | `list[str]` | Conversion des règles en forme clausale |
-| `ask("RequiresSpecialist(P1,s)")` | `list[str]` | Tous les faits connus qui s'unifient au motif |
-| `facts` / `all_facts()` | `list[str]` | Faits de base / tous les faits connus |
-| `conflicts` | `list[str]` | Conflits ML/DL détectés au dernier chaînage |
+| `KnowledgeBase(rules=None, load_default_rules=True)` | — | Creates the KB; loads `RULES_V1` by default |
+| `add_fact(str)` / `add_facts(list[str])` | — | Adds ground facts; duplicates are ignored |
+| `add_rule(str)` / `add_rules(list[str])` | — | Adds rules, named `R1`, `R2`, …; duplicates are ignored |
+| `reset_facts()` | — | Clears the facts, keeps the rules (call it on every cycle) |
+| `forward_chain()` | `(list[str], list[str])` | Derived facts + deduction trace |
+| `query("RequiresICU(P1)")` | `(bool, list[str])` | Proof by resolution + trace |
+| `explain("RequiresICU(P1)")` | `list[str]` | Derivation tree of a derived fact |
+| `get_requirements()` | `dict` | Per-patient requirements for M5 (§11) |
+| `clauses()` | `list[str]` | Conversion of the rules into clausal form |
+| `ask("RequiresSpecialist(P1,s)")` | `list[str]` | All known facts that unify with the pattern |
+| `facts` / `all_facts()` | `list[str]` | Base facts / all known facts |
+| `conflicts` | `list[str]` | ML/DL conflicts detected during the last chaining |
 
-`get_requirements()`, `explain()`, `ask()` et `all_facts()` lancent le
-chaînage avant automatiquement si des faits ou règles ont changé : impossible
-d'obtenir un résultat périmé.
+`get_requirements()`, `explain()`, `ask()` and `all_facts()` run forward
+chaining automatically if facts or rules have changed, so a stale result is
+impossible.
 
-## 4. Syntaxe des faits et des règles
+## 4. Fact and rule syntax
 
-Convention de type Prolog :
+Prolog-style convention:
 
-| Élément | Règle | Exemples |
+| Element | Rule | Examples |
 |---|---|---|
-| Variable | commence par une minuscule | `x`, `p`, `s` |
-| Constante | commence par une majuscule, ou est un nombre | `P1`, `ChestPain`, `Critical`, `72`, `0.91` |
-| Prédicat | commence par une majuscule | `HasSymptom`, `DL_Risk` |
-| Comparaison | `> < >= <= = !=` entre deux termes | `p>0.8` |
-| Règle | prémisses séparées par `AND` (ou `&`), puis `->` | `A(x) AND p>0.8 -> B(x)` |
+| Variable | starts with a lowercase letter | `x`, `p`, `s` |
+| Constant | starts with an uppercase letter, or is a number | `P1`, `ChestPain`, `Critical`, `72`, `0.91` |
+| Predicate | starts with an uppercase letter | `HasSymptom`, `DL_Risk` |
+| Comparison | `> < >= <= = !=` between two terms | `p>0.8` |
+| Rule | premises separated by `AND` (or `&`), then `->` | `A(x) AND p>0.8 -> B(x)` |
 
-- Les nombres deviennent de vrais `int`/`float` : `0.91>0.8` est une
-  comparaison numérique.
-- Un **fait** ne peut pas contenir de variable (`Patient(x)` est refusé).
-- Une **règle** doit être *sûre* : toute variable de la conclusion ou d'une
-  comparaison doit apparaître dans une prémisse ordinaire.
-  `Patient(x) -> RequiresSpecialist(x,s)` est refusée car rien ne fixe `s`.
+- Numbers become real `int`/`float` values: `0.91>0.8` is a numeric
+  comparison.
+- A **fact** cannot contain a variable (`Patient(x)` is rejected).
+- A **rule** must be *safe*: every variable in the conclusion or in a
+  comparison must appear in an ordinary premise.
+  `Patient(x) -> RequiresSpecialist(x,s)` is rejected because nothing binds `s`.
 
-## 5. Organisation des fichiers
+## 5. File layout
 
-| Fichier | Contenu |
+| File | Contents |
 |---|---|
-| [terms.py](terms.py) | Classes `Var`, `Const`, `Atom`, `Comparison`, `Rule` ; parseur ; substitutions (`walk`, `substitute`) ; choix du prochain littéral (`select_literal`) |
-| [unify.py](unify.py) | Algorithme d'unification avec trace |
+| [terms.py](terms.py) | Classes `Var`, `Const`, `Atom`, `Comparison`, `Rule`; parser; substitutions (`walk`, `substitute`); choice of the next literal (`select_literal`) |
+| [unify.py](unify.py) | Unification algorithm with trace |
 | [rules.py](rules.py) | `RULES_V1`, `PRIORITIES`, `SPECIALTY_ORDER` |
-| [kb.py](kb.py) | `KnowledgeBase` : faits, chaînage avant, politique ML/DL, `query`, `explain`, `get_requirements` |
-| [resolution.py](resolution.py) | Conversion en clauses, négation de la requête, résolution linéaire avec trace |
-| [demo.py](demo.py) | Affiche toutes les traces demandées pour le rapport |
+| [kb.py](kb.py) | `KnowledgeBase`: facts, forward chaining, ML/DL policy, `query`, `explain`, `get_requirements` |
+| [resolution.py](resolution.py) | Conversion to clauses, query negation, linear resolution with trace |
+| [demo.py](demo.py) | Prints all the traces required for the report |
 
-Tous les objets logiques sont des `dataclass` **immuables** (`frozen=True`) :
-ils sont hachables, on peut donc les mettre dans des ensembles et
-dictionnaires pour tester en O(1) si un fait est déjà connu.
+All logic objects are **immutable** `dataclass`es (`frozen=True`): they are
+hashable, so they can be put in sets and dictionaries to check in O(1)
+whether a fact is already known.
 
 ### Substitutions
 
-Une substitution est un dictionnaire `{Var: Terme}`, affiché `{x/P1, p/0.91}`.
+A substitution is a dictionary `{Var: Term}`, displayed as `{x/P1, p/0.91}`.
 
-- `walk(t, theta)` suit les chaînes de liaisons : si `x → y` et `y → P1`,
-  alors `walk(x) = P1`.
-- `substitute(atome, theta)` remplace les variables :
-  `CriticalRisk(x)` avec `{x/P1}` donne `CriticalRisk(P1)`.
+- `walk(t, theta)` follows chains of bindings: if `x → y` and `y → P1`,
+  then `walk(x) = P1`.
+- `substitute(atom, theta)` replaces variables:
+  `CriticalRisk(x)` with `{x/P1}` gives `CriticalRisk(P1)`.
 
-### Prédicats intégrés (comparaisons)
+### Built-in predicates (comparisons)
 
-`Comparison.evaluate(theta)` renvoie :
+`Comparison.evaluate(theta)` returns:
 
-| Résultat | Signification | Exemple |
+| Result | Meaning | Example |
 |---|---|---|
-| `True` | la comparaison est vraie | `p>0.8` avec `{p/0.91}` |
-| `False` | fausse, ou sans sens (comparer un symbole à un nombre) | `p>0.8` avec `{p/0.75}` ; `s>0.8` avec `{s/Cardiology}` |
-| `None` | une variable est encore libre : à évaluer plus tard | `p>0.8` avec `{}` |
+| `True` | the comparison is true | `p>0.8` with `{p/0.91}` |
+| `False` | false, or meaningless (comparing a symbol with a number) | `p>0.8` with `{p/0.75}`; `s>0.8` with `{s/Cardiology}` |
+| `None` | a variable is still unbound: evaluate later | `p>0.8` with `{}` |
 
-`=` et `!=` fonctionnent sur tout type de constante ; `>`, `<`, `>=`, `<=`
-uniquement sur des nombres.
+`=` and `!=` work on any kind of constant; `>`, `<`, `>=`, `<=` only on
+numbers.
 
-`select_literal` utilise le `None` pour traiter d'abord les atomes : dans
-`DL_Risk(x,Critical,p) AND p>0.8`, on unifie `DL_Risk(...)` (ce qui lie `p`)
-avant d'évaluer `p>0.8`.
+`select_literal` uses the `None` result to handle atoms first: in
+`DL_Risk(x,Critical,p) AND p>0.8`, `DL_Risk(...)` is unified first (which binds
+`p`) before `p>0.8` is evaluated.
 
 ## 6. Unification
 
-**Objectif :** trouver la substitution la plus générale qui rend deux
-expressions identiques.
+**Goal:** find the most general substitution that makes two expressions
+identical.
 
-**Algorithme** (Robinson, version termes plats) :
+**Algorithm** (Robinson, flat-term version):
 
-1. prédicats ou arités différents → échec ;
-2. sinon on compare les arguments deux à deux, en appliquant les liaisons déjà
-   trouvées (`walk`) :
-   - termes identiques → on continue ;
-   - un des deux est une variable → on la lie (`x := P1`) ;
-   - deux constantes différentes → échec.
+1. different predicates or arities → failure;
+2. otherwise compare the arguments pairwise, applying the bindings found so far
+   (`walk`):
+   - identical terms → continue;
+   - one of them is a variable → bind it (`x := P1`);
+   - two different constants → failure.
 
-La substitution passée en entrée n'est jamais modifiée (copie), ce qui permet
-à la résolution de revenir en arrière et d'essayer une autre branche.
+The input substitution is never modified (it is copied), which lets resolution
+backtrack and try another branch.
 
-**Exemples** (sortie réelle de `python -m logic.demo`) :
+**Examples** (actual output of `python -m logic.demo`):
 
 ```text
-Unifier RequiresSpecialist(x,Cardiology) et RequiresSpecialist(P1,Cardiology)
+Unify RequiresSpecialist(x,Cardiology) and RequiresSpecialist(P1,Cardiology)
   x := P1
-  Cardiology = Cardiology : déjà identiques
-  succès : theta = {x/P1}
+  Cardiology = Cardiology: already identical
+  success: theta = {x/P1}
 
-Unifier DL_Risk(x,Critical,p) et DL_Risk(P1,Critical,0.91)
+Unify DL_Risk(x,Critical,p) and DL_Risk(P1,Critical,0.91)
   x := P1
-  Critical = Critical : déjà identiques
+  Critical = Critical: already identical
   p := 0.91
-  succès : theta = {p/0.91, x/P1}
+  success: theta = {p/0.91, x/P1}
 
-Unifier HasSymptom(x,ChestPain) et HasSymptom(P2,Fever)
+Unify HasSymptom(x,ChestPain) and HasSymptom(P2,Fever)
   x := P2
-  échec : constantes différentes ChestPain != Fever
+  failure: different constants ChestPain != Fever
 ```
 
-### Le test d'occurrence
+### The occurs check
 
-En logique du premier ordre complète, unifier `x` avec `f(x)` donnerait
-`x := f(x)`, soit le terme infini `f(f(f(...)))`. Le *test d'occurrence*
-refuse de lier une variable à un terme qui la contient.
+In full first-order logic, unifying `x` with `f(x)` would give `x := f(x)`,
+i.e. the infinite term `f(f(f(...)))`. The *occurs check* refuses to bind a
+variable to a term that contains it.
 
-Nos termes sont **plats** : uniquement des variables et des constantes, sans
-symbole de fonction. Une variable `x` ne peut donc « apparaître » dans l'autre
-terme que si cet autre terme **est** `x` lui-même, et ce cas est traité avant
-toute liaison (« déjà identiques »). Aucune substitution cyclique ne peut
-apparaître.
+Our terms are **flat**: only variables and constants, with no function
+symbols. A variable `x` can therefore only "occur" in the other term if that
+other term **is** `x` itself, and that case is handled before any binding
+("already identical"). No cyclic substitution can arise.
 
-Exemple avec chaîne : unifier `Same(x,y)` avec `Same(y,x)`.
+Example with a chain: unify `Same(x,y)` with `Same(y,x)`.
 
-1. `x` avec `y` : variables différentes → `x := y`.
-2. `y` avec `x` : `walk(x) = y`, donc `y` avec `y` → identiques, rien à lier.
+1. `x` with `y`: different variables → `x := y`.
+2. `y` with `x`: `walk(x) = y`, so `y` with `y` → identical, nothing to bind.
 
-Résultat `{x/y}`. Sans `walk`, l'étape 2 aurait créé la boucle `x → y → x`.
+Result `{x/y}`. Without `walk`, step 2 would have created the loop `x → y → x`.
 
-> Si des symboles de fonction étaient ajoutés plus tard, il faudrait ajouter
-> un test d'occurrence explicite dans `_bind`.
+> If function symbols were added later, an explicit occurs check would need
+> to be added in `_bind`.
 
-## 7. Chaînage avant (déduction)
+## 7. Forward chaining (deduction)
 
-**Objectif :** dériver tous les faits qui découlent des faits et des règles.
+**Goal:** derive every fact that follows from the facts and the rules.
 
 ```text
-1. charger les faits de base (provenance : « fait »)
-2. ajouter les faits de politique (NoDLConflict, §10)
-3. répéter :
-       pour chaque règle :
-           trouver TOUTES les substitutions qui satisfont ses prémisses
-           construire la conclusion
-           si elle est nouvelle : la mémoriser avec (règle, theta, faits utilisés)
-   jusqu'à ce qu'un passage complet n'ajoute rien  ← point fixe
+1. load the base facts (provenance: "fact")
+2. add the policy facts (NoDLConflict, §10)
+3. repeat:
+       for each rule:
+           find ALL substitutions that satisfy its premises
+           build the conclusion
+           if it is new: store it with (rule, theta, facts used)
+   until a full pass adds nothing  ← fixed point
 ```
 
-La recherche des substitutions (`_match`) est un petit retour arrière :
-prendre la prochaine prémisse (via `select_literal`) ; si c'est une
-comparaison, l'évaluer ; si c'est un atome, l'unifier avec chaque fait du même
-prédicat (index par prédicat), puis continuer avec les prémisses restantes.
+The search for substitutions (`_match`) is a small backtracking procedure:
+take the next premise (via `select_literal`); if it is a comparison, evaluate
+it; if it is an atom, unify it with each fact of the same predicate (indexed by
+predicate), then continue with the remaining premises.
 
-**Terminaison :** les règles n'inventent jamais de nouvelles constantes ; le
-nombre de faits possibles est donc fini et le point fixe est toujours atteint.
+**Termination:** rules never invent new constants, so the number of possible
+facts is finite and the fixed point is always reached.
 
-**Trace** (extrait réel, scénario A) :
+**Trace** (actual excerpt, scenario A):
 
 ```text
-[itération 1] R1: DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
+[iteration 1] R1: DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
     theta = {p/0.91, x/P1}
-    à partir de DL_Risk(P1,Critical,0.91), 0.91>0.8
+    from DL_Risk(P1,Critical,0.91), 0.91>0.8
     => CriticalRisk(P1)
-[itération 1] R8: CriticalRisk(x) -> RequiresICU(x)
+[iteration 1] R8: CriticalRisk(x) -> RequiresICU(x)
     theta = {x/P1}
-    à partir de CriticalRisk(P1)
+    from CriticalRisk(P1)
     => RequiresICU(P1)
 ```
 
-### Arbre de déduction (`explain`)
+### Derivation tree (`explain`)
 
-Chaque fait dérivé mémorise sa règle et ses faits support ; `explain`
-remonte donc la preuve jusqu'aux faits de départ :
+Each derived fact stores its rule and supporting facts, so `explain` traces
+the proof back to the starting facts:
 
 ```text
 RequiresICU(P1)   [R8, theta = {x/P1}]
   CriticalRisk(P1)   [R1, theta = {p/0.91, x/P1}]
-    DL_Risk(P1,Critical,0.91)   [fait]
-    0.91>0.8   [prédicat intégré : vrai]
+    DL_Risk(P1,Critical,0.91)   [fact]
+    0.91>0.8   [built-in predicate: true]
 ```
 
-On voit directement la prédiction DL alimenter le raisonnement logique.
+You can see the DL prediction feeding directly into the logical reasoning.
 
-## 8. Résolution par réfutation
+## 8. Resolution by refutation
 
-**Principe :** pour prouver `Q`, on suppose `~Q` et on montre que cela mène à
-une contradiction (la clause vide `[]`). Si `KB ∧ ¬Q` est insatisfiable,
-alors `KB ⊨ Q`.
+**Principle:** to prove `Q`, assume `~Q` and show that it leads to a
+contradiction (the empty clause `[]`). If `KB ∧ ¬Q` is unsatisfiable, then
+`KB ⊨ Q`.
 
-### Étape 1 : conversion en clauses
+### Step 1: conversion to clauses
 
-`A ∧ B → C` ≡ `¬(A ∧ B) ∨ C` (élimination de l'implication) ≡ `¬A ∨ ¬B ∨ C`
-(De Morgan). Affiché par `kb.clauses()` :
+`A ∧ B → C` ≡ `¬(A ∧ B) ∨ C` (implication elimination) ≡ `¬A ∨ ¬B ∨ C`
+(De Morgan). Shown by `kb.clauses()`:
 
 ```text
 R1: DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
@@ -518,176 +513,176 @@ R1: DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)
     = ~DL_Risk(x,Critical,p) | ~(p>0.8) | CriticalRisk(x)
 ```
 
-Un fait est une clause à un seul littéral positif. La requête niée `~Q` est
-la clause but de départ.
+A fact is a clause with a single positive literal. The negated query `~Q` is
+the initial goal clause.
 
-### Étape 2 : résolution
+### Step 2: resolution
 
-On prend un littéral négatif de la clause but, on cherche une clause contenant
-le même littéral **positif**, on les unifie, on supprime la paire et on fusionne
-le reste. On recommence jusqu'à la clause vide.
+Take a negative literal from the goal clause, find a clause containing the same
+**positive** literal, unify them, remove the pair and merge the rest. Repeat
+until the empty clause is reached.
 
-### Choix d'implémentation
+### Implementation choices
 
-- **Résolution linéaire (SLD)** : chaque étape résout la dernière clause but
-  avec une règle ou un fait. C'est la stratégie de Prolog ; elle est
-  **complète pour les clauses de Horn** (toutes nos règles le sont) et donne
-  une trace lisible.
-- **Renommage des variables** : à chaque utilisation, les variables d'une
-  règle sont renommées (`x_1`, `x_2`, …) pour éviter de mélanger les liaisons
-  de deux usages différents.
-- **Retour arrière** : `solve()` est un générateur ; si une branche échoue,
-  on essaie le fait ou la règle suivante.
-- **Comparaisons** : un but `~(0.91>0.8)` n'est pas résolu contre une clause,
-  il est **évalué** ; vrai → supprimé, faux → la branche échoue.
-- **Faits de base seulement** : `query` part des faits d'origine, pas des
-  résultats du chaînage avant. Sinon la preuve serait une simple lecture de
-  `RequiresICU(P1)` ; ici elle doit remonter jusqu'à `DL_Risk`.
-- **Limites de sécurité** de profondeur et de nombre d'étapes, au cas où une
-  règle récursive serait ajoutée.
+- **Linear (SLD) resolution**: each step resolves the latest goal clause
+  against a rule or a fact. This is Prolog's strategy; it is **complete for
+  Horn clauses** (all our rules are Horn clauses) and produces a readable
+  trace.
+- **Variable renaming**: each time a rule is used, its variables are renamed
+  (`x_1`, `x_2`, …) so that bindings from two different uses do not get mixed.
+- **Backtracking**: `solve()` is a generator; if a branch fails, the next fact
+  or rule is tried.
+- **Comparisons**: a goal `~(0.91>0.8)` is not resolved against a clause, it
+  is **evaluated**; true → removed, false → the branch fails.
+- **Base facts only**: `query` starts from the original facts, not from the
+  results of forward chaining. Otherwise the proof would simply read
+  `RequiresICU(P1)`; here it has to go back to `DL_Risk`.
+- **Safety limits** on depth and number of steps, in case a recursive rule is
+  added.
 
-### Trace d'une preuve réussie
+### Trace of a successful proof
 
 ```text
-Requête : RequiresICU(P1) ?
-On ajoute la négation de la requête à la KB : ~RequiresICU(P1)
-Recherche d'une réfutation (résolution linéaire) :
-Étape 1 :
-  clause but    : ~RequiresICU(P1)
-  résolue avec  : ~CriticalRisk(x_1) | RequiresICU(x_1)   [R8]
-  unificateur   : {x_1/P1}
-  résolvante    : ~CriticalRisk(P1)
-Étape 2 :
-  clause but    : ~CriticalRisk(P1)
-  résolue avec  : ~DL_Risk(x_2,Critical,p_2) | ~(p_2>0.8) | CriticalRisk(x_2)   [R1]
-  unificateur   : {x_2/P1}
-  résolvante    : ~DL_Risk(P1,Critical,p_2) | ~(p_2>0.8)
-Étape 3 :
-  clause but    : ~DL_Risk(P1,Critical,p_2) | ~(p_2>0.8)
-  résolue avec  : DL_Risk(P1,Critical,0.91)   [fait]
-  unificateur   : {p_2/0.91}
-  résolvante    : ~(0.91>0.8)
-Étape 4 :
-  clause but    : ~(0.91>0.8)
-  résolue avec  : prédicat intégré : 0.91>0.8 est VRAI
-  unificateur   : {}
-  résolvante    : [] (clause vide)
-Clause vide obtenue : KB AND ~Q est insatisfiable, donc KB |= RequiresICU(P1)
+Query: RequiresICU(P1)?
+Add the negated query to the KB: ~RequiresICU(P1)
+Searching for a refutation (linear resolution):
+Step 1:
+  goal clause   : ~RequiresICU(P1)
+  resolved with : ~CriticalRisk(x_1) | RequiresICU(x_1)   [R8]
+  unifier       : {x_1/P1}
+  resolvent     : ~CriticalRisk(P1)
+Step 2:
+  goal clause   : ~CriticalRisk(P1)
+  resolved with : ~DL_Risk(x_2,Critical,p_2) | ~(p_2>0.8) | CriticalRisk(x_2)   [R1]
+  unifier       : {x_2/P1}
+  resolvent     : ~DL_Risk(P1,Critical,p_2) | ~(p_2>0.8)
+Step 3:
+  goal clause   : ~DL_Risk(P1,Critical,p_2) | ~(p_2>0.8)
+  resolved with : DL_Risk(P1,Critical,0.91)   [fact]
+  unifier       : {p_2/0.91}
+  resolvent     : ~(0.91>0.8)
+Step 4:
+  goal clause   : ~(0.91>0.8)
+  resolved with : built-in predicate: 0.91>0.8 is TRUE
+  unifier       : {}
+  resolvent     : [] (empty clause)
+Empty clause derived: KB AND ~Q is unsatisfiable, therefore KB |= RequiresICU(P1)
 ```
 
-### Trace d'un échec
+### Trace of a failure
 
-Quand aucune réfutation n'existe, la trace montre l'arbre exploré et la
-raison de chaque échec :
+When no refutation exists, the trace shows the explored tree and the reason
+for each failure:
 
 ```text
-Requête : RequiresICU(P2) ?
-Exploration :
-  ~RequiresICU(P2) résolu avec R8
-    ~CriticalRisk(P2) résolu avec R1
-      aucune clause ne contient DL_Risk(P2,Critical,p_2) positif -> échec de la branche
-    ~CriticalRisk(P2) résolu avec R2
-      aucune clause ne contient ML_Risk(P2,Critical,p_3) positif -> échec de la branche
-Aucune clause vide n'a pu être dérivée : RequiresICU(P2) ne découle pas de la KB.
+Query: RequiresICU(P2)?
+Exploration:
+  ~RequiresICU(P2) resolved with R8
+    ~CriticalRisk(P2) resolved with R1
+      no clause contains DL_Risk(P2,Critical,p_2) as a positive literal -> branch fails
+    ~CriticalRisk(P2) resolved with R2
+      no clause contains ML_Risk(P2,Critical,p_3) as a positive literal -> branch fails
+No empty clause could be derived: RequiresICU(P2) does not follow from the KB.
 ```
 
-### Requête avec variable
+### Query with a variable
 
-La résolution trouve aussi la valeur des variables :
+Resolution also finds the value of variables:
 
 ```text
-Requête : RequiresSpecialist(P3,s) ?
+Query: RequiresSpecialist(P3,s)?
 ...
-Réponse : RequiresSpecialist(P3,Surgery)   {s/Surgery}
+Answer: RequiresSpecialist(P3,Surgery)   {s/Surgery}
 ```
 
-### Chaînage avant ou résolution ?
+### Forward chaining or resolution?
 
-| | Chaînage avant | Résolution |
+| | Forward chaining | Resolution |
 |---|---|---|
-| Question | Que puis-je conclure ? | Q est-elle prouvable ? |
-| Direction | des faits vers les conclusions | de la requête vers les faits |
-| Usage dans l'agent | à chaque cycle, pour `get_requirements` | preuves et explications (rapport, démo) |
-| Trace | règles déclenchées + arbres `explain` | étapes de résolution jusqu'à `[]` |
+| Question | What can I conclude? | Is Q provable? |
+| Direction | from facts to conclusions | from the query to the facts |
+| Use in the agent | on every cycle, for `get_requirements` | proofs and explanations (report, demo) |
+| Trace | fired rules + `explain` trees | resolution steps down to `[]` |
 
-## 9. Base de règles v1
+## 9. Rule base v1
 
-Définie dans [rules.py](rules.py) ; les règles sont numérotées dans l'ordre.
+Defined in [rules.py](rules.py); rules are numbered in order.
 
-| # | Règle | Origine |
+| # | Rule | Origin |
 |---|---|---|
-| R1 | `DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)` | contrat |
-| R2 | `ML_Risk(x,Critical,p) AND p>0.8 AND NoDLConflict(x) -> CriticalRisk(x)` | contrat, **modifiée** (§10) |
-| R3 | `ML_Risk(x,High,p) AND p>0.7 -> HighRisk(x)` | contrat |
-| R4 | `DL_Risk(x,High,p) AND p>0.7 -> HighRisk(x)` | **ajoutée** : sinon un DL « High » serait ignoré |
-| R5 | `HasSymptom(x,ChestPain) AND LowBloodPressure(x) -> HighRisk(x)` | contrat |
-| R6 | `HighRisk(x) -> RequiresUrgentEvaluation(x)` | contrat |
-| R7 | `CriticalRisk(x) -> RequiresUrgentEvaluation(x)` | contrat |
-| R8 | `CriticalRisk(x) -> RequiresICU(x)` | contrat |
-| R9 | `RequiresUrgentEvaluation(x) -> RequiresBed(x)` | **ajoutée** : `RequiresBed` existait sans règle qui le produise |
-| R10–R15 | symptôme → `RequiresSpecialist(x,…)` | contrat |
-| R16–R17 | symptôme → `RequiresRoom(x,Exam\|Radiology)` | contrat |
+| R1 | `DL_Risk(x,Critical,p) AND p>0.8 -> CriticalRisk(x)` | contract |
+| R2 | `ML_Risk(x,Critical,p) AND p>0.8 AND NoDLConflict(x) -> CriticalRisk(x)` | contract, **modified** (§10) |
+| R3 | `ML_Risk(x,High,p) AND p>0.7 -> HighRisk(x)` | contract |
+| R4 | `DL_Risk(x,High,p) AND p>0.7 -> HighRisk(x)` | **added**: otherwise a DL "High" would be ignored |
+| R5 | `HasSymptom(x,ChestPain) AND LowBloodPressure(x) -> HighRisk(x)` | contract |
+| R6 | `HighRisk(x) -> RequiresUrgentEvaluation(x)` | contract |
+| R7 | `CriticalRisk(x) -> RequiresUrgentEvaluation(x)` | contract |
+| R8 | `CriticalRisk(x) -> RequiresICU(x)` | contract |
+| R9 | `RequiresUrgentEvaluation(x) -> RequiresBed(x)` | **added**: `RequiresBed` existed with no rule producing it |
+| R10–R15 | symptom → `RequiresSpecialist(x,…)` | contract |
+| R16–R17 | symptom → `RequiresRoom(x,Exam\|Radiology)` | contract |
 
-Constantes associées :
+Associated constants:
 
-- `PRIORITIES = {Critical: 10, High: 6, Medium: 3, Low: 1}` (accord M2/M5) ;
+- `PRIORITIES = {Critical: 10, High: 6, Medium: 3, Low: 1}` (agreed between
+  M2 and M5);
 - `SPECIALTY_ORDER = [Cardiology, Pulmonology, Neurology, Surgery,
-  Orthopedics, General]` : ordre de gravité pour choisir la spécialité
-  principale (§11).
+  Orthopedics, General]`: severity order used to choose the main specialty
+  (§11).
 
-Pour ajouter une règle : l'écrire dans `RULES_V1`, ajouter un test, puis
-mettre à jour [contracts.md](../contracts.md) et prévenir l'équipe.
+To add a rule: write it in `RULES_V1`, add a test, then update
+[contracts.md](../contracts.md) and let the team know.
 
-## 10. Politique de conflit ML / DL
+## 10. ML / DL conflict policy
 
-**Règle d'équipe :** quand ML et DL ne sont pas d'accord, **le DL prime pour
-la criticité**.
+**Team rule:** when ML and DL disagree, **DL takes precedence for
+criticality**.
 
-**Justification :** le modèle ML ne voit qu'une photo de l'état actuel ; le
-LSTM/GRU voit les 5 dernières mesures et donc la **tendance**. Un patient peut
-sembler stable maintenant mais se dégrader rapidement, ou paraître critique
-sur une mesure bruitée tout en étant stable. Pour la criticité, l'information
-temporelle est plus fiable.
+**Rationale:** the ML model only sees a snapshot of the current state; the
+LSTM/GRU sees the last 5 readings and therefore the **trend**. A patient can
+look stable now but deteriorate quickly, or look critical on a noisy reading
+while actually being stable. For criticality, temporal information is more
+reliable.
 
-**Mise en œuvre :** une clause de Horn ne peut pas exprimer « s'il n'existe
-**pas** de fait DL contradictoire » (c'est une négation). Cette vérification
-est donc faite en Python (`_policy_facts`), sous l'hypothèse du monde clos
-(*négation par échec*), puis exposée comme un fait ordinaire :
+**Implementation:** a Horn clause cannot express "if there is **no**
+contradicting DL fact" (that is a negation). This check is therefore done in
+Python (`_policy_facts`), under the closed-world assumption (*negation as
+failure*), and then exposed as an ordinary fact:
 
-- aucun `DL_Risk` pour le patient → `NoDLConflict(P)` ;
-- le DL dit aussi `Critical` → `NoDLConflict(P)` ;
-- le DL dit autre chose → pas de `NoDLConflict(P)`, et le conflit est
-  journalisé.
+- no `DL_Risk` for the patient → `NoDLConflict(P)`;
+- the DL also says `Critical` → `NoDLConflict(P)`;
+- the DL says something else → no `NoDLConflict(P)`, and the conflict is
+  logged.
 
-R2 exige `NoDLConflict(x)` : le ML ne peut rendre un patient critique que si
-le DL ne le contredit pas. La règle reste une clause de Horn ; chaînage avant
-et résolution fonctionnent normalement.
+R2 requires `NoDLConflict(x)`: ML can only make a patient critical if the DL
+does not contradict it. The rule remains a Horn clause; forward chaining and
+resolution work as usual.
 
-| Faits | `NoDLConflict` | R2 | Résultat |
+| Facts | `NoDLConflict` | R2 | Result |
 |---|---|---|---|
-| `ML_Risk(P,Critical,0.92)`, pas de DL | oui | se déclenche | **CriticalRisk** |
-| `ML_Risk(P,Critical,0.92)`, `DL_Risk(P,Critical,0.6)` | oui (accord) | se déclenche | **CriticalRisk** |
-| `ML_Risk(P,Critical,0.95)`, `DL_Risk(P,Medium,0.7)` | **non** | bloquée | pas critique : le DL prime |
-| `ML_Risk(P,Critical,0.65)`, pas de DL | oui | non (0.65 ≤ 0.8) | pas critique |
-| `ML_Risk(P,High,0.87)`, `DL_Risk(P,Critical,0.91)` | oui | non | **CriticalRisk** via R1 |
+| `ML_Risk(P,Critical,0.92)`, no DL | yes | fires | **CriticalRisk** |
+| `ML_Risk(P,Critical,0.92)`, `DL_Risk(P,Critical,0.6)` | yes (agreement) | fires | **CriticalRisk** |
+| `ML_Risk(P,Critical,0.95)`, `DL_Risk(P,Medium,0.7)` | **no** | blocked | not critical: DL takes precedence |
+| `ML_Risk(P,Critical,0.65)`, no DL | yes | no (0.65 ≤ 0.8) | not critical |
+| `ML_Risk(P,High,0.87)`, `DL_Risk(P,Critical,0.91)` | yes | no | **CriticalRisk** via R1 |
 
-Trace d'un conflit :
+Trace of a conflict:
 
 ```text
-Conflit P9 : ML=Critical, DL=Medium -> politique : le DL prime, le Critical du ML est ignoré pour la criticité.
+Conflict P9: ML=Critical, DL=Medium -> policy: DL takes precedence, the ML Critical label is ignored for criticality.
 ```
 
-## 11. Besoins transmis à M5
+## 11. Requirements passed to M5
 
-`get_requirements()` renvoie, pour chaque `Patient(P)` :
+`get_requirements()` returns, for each `Patient(P)`:
 
 ```python
 {
   "P1": {
     "icu": True,                                 # RequiresICU(P1)
     "bed": "ICU",                                # "ICU" | "ER" (RequiresBed) | None
-    "specialty": "Cardiology",                   # spécialité principale
-    "specialties": ["Cardiology", "Pulmonology"],# toutes, triées par gravité
+    "specialty": "Cardiology",                   # main specialty
+    "specialties": ["Cardiology", "Pulmonology"],# all of them, sorted by severity
     "room": None,                                # "Exam" | "Radiology" | None
     "urgent": True,                              # RequiresUrgentEvaluation(P1)
     "waiting": True,                             # PatientWaiting(P1)
@@ -697,23 +692,23 @@ Conflit P9 : ML=Critical, DL=Medium -> politique : le DL prime, le Critical du M
 }
 ```
 
-**Calcul du risque :** `Critical` si `CriticalRisk(P)` ; sinon `High` si
-`HighRisk(P)` ; sinon `Medium` si un `ML_Risk` ou `DL_Risk` vaut `Medium` ;
-sinon `Low`. La priorité vient de `PRIORITIES`.
+**Risk computation:** `Critical` if `CriticalRisk(P)`; otherwise `High` if
+`HighRisk(P)`; otherwise `Medium` if an `ML_Risk` or `DL_Risk` is `Medium`;
+otherwise `Low`. The priority comes from `PRIORITIES`.
 
-**Pourquoi une spécialité principale *et* une liste ?**
+**Why a main specialty *and* a list?**
 
-- le contrat et l'allocation de M5 attribuent **un** médecin par patient
-  (`{"doctor": "D1"}`, action `AssignDoctor(P1,D1)`) ;
-- exiger toutes les spécialités pourrait rendre le problème insoluble : le
-  scénario A n'a pas de pneumologue, P1 n'aurait alors aucune allocation ;
-- choisir la plus grave est une décision de connaissance, donc du ressort de
-  M2, et rend le résultat déterministe ;
-- la liste complète permet à M5 de pénaliser finement les écarts : spécialité
-  principale = 0, autre spécialité de la liste = petite pénalité, généraliste
-  = pénalité plus forte.
+- the contract and M5's allocation assign **one** doctor per patient
+  (`{"doctor": "D1"}`, action `AssignDoctor(P1,D1)`);
+- requiring every specialty could make the problem unsolvable: scenario A has
+  no pulmonologist, so P1 would get no allocation at all;
+- choosing the most severe one is a knowledge decision, so it belongs to M2,
+  and it makes the result deterministic;
+- the full list lets M5 penalise mismatches precisely: main specialty = 0,
+  another specialty from the list = small penalty, general practitioner =
+  larger penalty.
 
-Résultat réel du scénario A :
+Actual result for scenario A:
 
 | Patient | risk | priority | icu | bed | specialty | room |
 |---|---|---|---|---|---|---|
@@ -721,20 +716,20 @@ Résultat réel du scénario A :
 | P2 | Medium | 3 | False | — | General | — |
 | P3 | Low | 1 | False | — | Surgery | Exam |
 
-## 12. Intégration avec l'agent (M1)
+## 12. Integration with the agent (M1)
 
-L'agent ([agent/agent.py](../agent/agent.py)) appelle déjà
-`add_facts → forward_chain → get_requirements`. Les règles v1 étant chargées
-par le constructeur, `KnowledgeBase()` suffit :
+The agent ([agent/agent.py](../agent/agent.py)) calls
+`add_facts → forward_chain → get_requirements`. Since the v1 rules are loaded
+by the constructor, `KnowledgeBase()` is enough:
 
 ```python
 from logic import KnowledgeBase
 agent = Agent(state, knowledge_base=KnowledgeBase(), ...)
 ```
 
-**Important :** la KB doit être reconstruite à **chaque cycle**. Si ICU1
-devient indisponible ou si les constantes de P2 changent, les anciens faits
-doivent disparaître. C'est fait dans `Agent.run_cycle` :
+**Important:** the KB must be rebuilt on **every cycle**. If ICU1 becomes
+unavailable or P2's vital signs change, the old facts must disappear. This is
+done in `Agent.run_cycle`:
 
 ```python
 if hasattr(self.knowledge_base, "reset_facts"):
@@ -742,45 +737,43 @@ if hasattr(self.knowledge_base, "reset_facts"):
 self.knowledge_base.add_facts(all_facts)
 ```
 
-L'interface Streamlit ([app.py](../app.py)) crée l'agent avec
-`KnowledgeBase()` et affiche : faits dérivés, trace du chaînage avant,
-explication d'un fait, requête par résolution, règles et forme clausale,
-conflits ML/DL et tableau des requirements. Un champ permet de saisir à la
-main des faits `ML_Risk` / `DL_Risk` tant que M3/M4 ne sont pas branchés.
+The Streamlit interface ([app.py](../app.py)) creates the agent with
+`KnowledgeBase()` and, on the **Reasoning** step, shows: the ML/DL risk
+predictions, derived facts, the forward-chaining trace, the explanation of a
+fact, resolution queries, the rules, and any ML/DL conflicts. The
+**Inferred needs** table shows the requirements.
 
-`forward_chain()` renvoie `(dérivés, trace)` : c'est ce tuple que l'agent
-stocke dans `result["inference"]`.
+`forward_chain()` returns `(derived, trace)`: this is the tuple the agent
+stores in `result["inference"]`.
 
 ## 13. Tests
 
-[tests/test_logic.py](../tests/test_logic.py) — 18 tests :
+[tests/test_logic.py](../tests/test_logic.py) — 18 tests:
 
-| Domaine | Ce qui est vérifié |
+| Area | What is checked |
 |---|---|
-| Parseur | nombres et constantes ; comparaison dans une règle ; règle non sûre refusée ; fait avec variable refusé |
-| Unification | variable/constante ; échec sur constantes différentes ; respect des liaisons existantes |
-| Chaînage avant | `DL_Risk` → `CriticalRisk` → `RequiresICU` ; seuil 0.8 (0.75 ne suffit pas) ; douleur thoracique + TA basse → `HighRisk` |
-| Politique ML/DL | DL contredit ML → pas critique ; ML seul → critique |
-| Cycle | `reset_facts` supprime les conclusions obsolètes |
-| Résolution | preuve vraie remontant à `DL_Risk` ; échec ; requête avec variable |
-| Besoins | format de `get_requirements` ; intégration avec `state_to_facts` de M1 |
+| Parser | numbers and constants; comparison inside a rule; unsafe rule rejected; fact with a variable rejected |
+| Unification | variable/constant; failure on different constants; existing bindings respected |
+| Forward chaining | `DL_Risk` → `CriticalRisk` → `RequiresICU`; 0.8 threshold (0.75 is not enough); chest pain + low BP → `HighRisk` |
+| ML/DL policy | DL contradicts ML → not critical; ML alone → critical |
+| Cycle | `reset_facts` removes stale conclusions |
+| Resolution | true proof going back to `DL_Risk`; failure; query with a variable |
+| Requirements | `get_requirements` format; integration with M1's `state_to_facts` |
 
 ```bash
 python -m pytest tests/test_logic.py -v
 ```
 
-## 14. Limites connues
+## 14. Known limitations
 
-- **Pas de symboles de fonction** : termes plats uniquement (suffisant pour
-  le vocabulaire du contrat).
-- **Pas de négation dans les règles** : la seule négation nécessaire
-  (politique ML/DL) est calculée en monde clos hors des règles.
-- **Chaînage avant naïf** : chaque passage réévalue toutes les règles. Avec
-  quelques dizaines de faits par scénario c'est instantané ; un algorithme
-  semi-naïf ou Rete serait utile à plus grande échelle.
-- **Résolution en profondeur d'abord** : complète ici car les règles ne sont
-  pas récursives ; des limites de profondeur protègent contre une future règle
-  récursive.
-- **Seuils fixes** (0.8, 0.7) : choisis par l'équipe, non calibrés sur des
-  données réelles. Les prédictions proviennent de modèles entraînés sur des
-  données synthétiques.
+- **No function symbols**: flat terms only (enough for the contract's
+  vocabulary).
+- **No negation in rules**: the only negation needed (the ML/DL policy) is
+  computed under the closed-world assumption, outside the rules.
+- **Naive forward chaining**: each pass re-evaluates every rule. With a few
+  dozen facts per scenario this is instantaneous; a semi-naive or Rete
+  algorithm would help at larger scale.
+- **Depth-first resolution**: complete here because the rules are not
+  recursive; depth limits protect against a future recursive rule.
+- **Fixed thresholds** (0.8, 0.7): chosen by the team, not calibrated on real
+  data. The predictions come from models trained on synthetic data.

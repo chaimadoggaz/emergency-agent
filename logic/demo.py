@@ -54,34 +54,34 @@ def main() -> None:
     kb = KnowledgeBase()
     kb.add_facts(state_to_facts(load_scenario(str(SCENARIO))) + PREDICTIONS)
 
-    title("2. Règles en forme clausale")
+    title("2. Rules in clausal form")
     print("\n".join(kb.clauses()))
 
-    title("3. Chaînage avant (scénario A)")
+    title("3. Forward chaining (scenario A)")
     _, trace = kb.forward_chain()
     print("\n".join(trace))
 
-    title("4. Arbres de déduction")
+    title("4. Derivation trees")
     for fact in ["RequiresICU(P1)", "RequiresSpecialist(P1,Cardiology)",
                  "RequiresRoom(P3,Exam)"]:
         print("\n".join(kb.explain(fact)) + "\n")
 
-    title("5. Résolution")
+    title("5. Resolution")
     for query in ["RequiresICU(P1)", "RequiresICU(P2)",
                   "RequiresSpecialist(P3,s)"]:
         ok, trace = kb.query(query)
         print("\n".join(trace))
-        print(f"--> résultat : {ok}\n")
+        print(f"--> result: {ok}\n")
 
-    title("6. Politique de conflit ML/DL")
+    title("6. ML/DL conflict policy")
     conflict = KnowledgeBase()
     conflict.add_facts(["Patient(P9)", "ML_Risk(P9,Critical,0.95)",
                         "DL_Risk(P9,Medium,0.7)"])
     derived, trace = conflict.forward_chain()
     print("\n".join(trace))
-    print("CriticalRisk(P9) dérivé ?", "CriticalRisk(P9)" in derived)
+    print("CriticalRisk(P9) derived?", "CriticalRisk(P9)" in derived)
 
-    title("7. Besoins transmis à la recherche (M5)")
+    title("7. Requirements passed to search (M5)")
     print(json.dumps(kb.get_requirements(), indent=2))
 
 
