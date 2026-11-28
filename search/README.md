@@ -8,7 +8,7 @@ Ce module choisit **quelle allocation** de médecins, de lits et de salles donne
 from environment.loader import load_scenario
 from search import search
 
-state = load_scenario("data/scenarios/scenario1.json")
+state = load_scenario("demo/scenarios/three_patients_one_critical.json")
 
 # requirements vient de kb.get_requirements() (M2)
 allocation = search(requirements, state, method="astar")   # ou "ucs"

@@ -60,7 +60,7 @@ class KnowledgeBase:
     def add_fact(self, fact: Union[str, Atom]) -> None:
         atom = parse_fact(fact) if isinstance(fact, str) else fact
         if not atom.is_ground():
-            raise ValueError(f"Un fait ne doit pas contenir de variable : {atom}")
+            raise ValueError(f"A fact must not contain variables: {atom}")
         if atom not in self._fact_set:
             self._fact_set.add(atom)
             self._facts.append(atom)
@@ -137,9 +137,9 @@ class KnowledgeBase:
                 result.append(Atom("NoDLConflict", (Const(pid),)))
             elif "Critical" in ml.get(pid, []):
                 self.conflicts.append(
-                    f"Conflit {pid} : ML=Critical, DL={'/'.join(dl_labels)} -> "
-                    "politique : le DL prime, le Critical du ML est ignoré "
-                    "pour la criticité."
+                    f"Conflict {pid}: ML=Critical, DL={'/'.join(dl_labels)} -> "
+                    "policy: DL takes precedence, the ML Critical label is "
+                    "ignored for criticality."
                 )
         return result
 
@@ -180,11 +180,11 @@ class KnowledgeBase:
             self._add_known(fact, None)
         policy = self._policy_facts()
         for fact in policy:
-            self._add_known(fact, ("politique ML/DL", "{}", []))
+            self._add_known(fact, ("ML/DL policy", "{}", []))
 
-        trace = ["=== Chaînage avant ==="]
+        trace = ["=== Forward chaining ==="]
         if policy:
-            trace.append("Faits de politique : " + ", ".join(map(str, policy)))
+            trace.append("Policy facts: " + ", ".join(map(str, policy)))
         trace.extend(self.conflicts)
 
         iteration, changed = 0, True
@@ -199,13 +199,13 @@ class KnowledgeBase:
                                        (rule.name, shown_theta, support)):
                         self._derived.append(conclusion)
                         changed = True
-                        trace.append(f"[itération {iteration}] {rule.labelled()}")
+                        trace.append(f"[iteration {iteration}] {rule.labelled()}")
                         trace.append(f"    theta = {shown_theta}")
-                        trace.append("    à partir de "
+                        trace.append("    from "
                                      + ", ".join(map(str, support)))
                         trace.append(f"    => {conclusion}")
-        trace.append(f"Point fixe atteint après {iteration} itération(s) : "
-                     f"{len(self._derived)} fait(s) dérivé(s).")
+        trace.append(f"Fixed point reached after {iteration} iteration(s): "
+                     f"{len(self._derived)} derived fact(s).")
         self.trace = trace
         self._chained = True
         return [str(f) for f in self._derived], trace
@@ -219,7 +219,7 @@ class KnowledgeBase:
         self._ensure_chained()
         atom = parse_fact(fact) if isinstance(fact, str) else fact
         if atom not in self._known:
-            return [f"{atom} n'est pas dérivable de la KB."]
+            return [f"{atom} cannot be derived from the KB."]
         lines: List[str] = []
         self._explain(atom, 0, lines)
         return lines
@@ -228,7 +228,7 @@ class KnowledgeBase:
         pad = "  " * depth
         support = self._known.get(atom)
         if support is None:
-            lines.append(f"{pad}{atom}   [fait]")
+            lines.append(f"{pad}{atom}   [fact]")
             return
         rule_name, theta, items = support
         lines.append(f"{pad}{atom}   [{rule_name}, theta = {theta}]")
@@ -236,7 +236,7 @@ class KnowledgeBase:
             if isinstance(item, Atom):
                 self._explain(item, depth + 1, lines)
             else:
-                lines.append(f"{pad}  {item}   [prédicat intégré : vrai]")
+                lines.append(f"{pad}  {item}   [built-in predicate: true]")
 
     #  requêtes
     def query(self, text: Union[str, Atom]) -> Tuple[bool, List[str]]:

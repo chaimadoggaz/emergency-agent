@@ -72,25 +72,25 @@ _ONE_PATIENT = re.compile(r"^(UrgentEvaluation|TransferToICU|StartMonitoring)\((
 def validate_plan(plan: List[str], state: State) -> Tuple[bool, str]:
     """Simulate a plan and reject any action whose preconditions fail."""
     if not isinstance(plan, list):
-        return False, "Le plan doit être une liste d'actions."
+        return False, "The plan must be a list of actions."
 
     current = deepcopy(state)
     evaluated = set()  # patients who went through UrgentEvaluation
     for action in plan:
         if not isinstance(action, str):
-            return False, "Une action du plan n'est pas une chaîne."
+            return False, "A plan action is not a string."
 
         match = _PATIENT_RESOURCE.match(action)
         if match:
             verb, pid, resource_id = match.groups()
             if pid not in current.patients:
-                return False, f"Patient inconnu : {pid}"
+                return False, f"Unknown patient: {pid}"
 
             if verb == "CancelReservation":
                 assignment = current.assignments.get(pid, {})
                 kind = next((k for k, v in assignment.items() if v == resource_id), None)
                 if kind is None:
-                    return False, f"Réservation inexistante : {pid}/{resource_id}"
+                    return False, f"No such reservation: {pid}/{resource_id}"
                 assignment.pop(kind)
                 resource = current.get_resource(resource_id)
                 if resource is not None:
@@ -99,64 +99,64 @@ def validate_plan(plan: List[str], state: State) -> Tuple[bool, str]:
 
             resource = current.get_resource(resource_id)
             if resource is None:
-                return False, f"Ressource inconnue : {resource_id}"
+                return False, f"Unknown resource: {resource_id}"
             if hasattr(resource, "available") and not resource.available:
-                return False, f"Ressource indisponible : {resource_id}"
+                return False, f"Resource unavailable: {resource_id}"
             if current.patients[pid].status != "waiting":
-                return False, f"Patient non en attente : {pid}"
+                return False, f"Patient is not waiting: {pid}"
             assignment = current.assignments.setdefault(pid, {})
 
             if verb == "AssignDoctor":
                 if resource_id not in current.doctors:
-                    return False, f"{resource_id} n'est pas un médecin"
+                    return False, f"{resource_id} is not a doctor"
                 if "doctor" in assignment:
-                    return False, f"Médecin déjà affecté à {pid}"
+                    return False, f"Doctor already assigned to {pid}"
                 assignment["doctor"] = resource_id
                 resource.available = False
             elif verb in {"ReserveICUBed", "ReserveBed", "AssignBed"}:
                 if resource_id not in current.beds:
-                    return False, f"{resource_id} n'est pas un lit"
+                    return False, f"{resource_id} is not a bed"
                 if verb == "ReserveICUBed" and resource.type != "ICU":
-                    return False, f"{resource_id} n'est pas un lit ICU"
+                    return False, f"{resource_id} is not an ICU bed"
                 if "bed" in assignment:
-                    return False, f"Lit déjà affecté à {pid}"
+                    return False, f"Bed already assigned to {pid}"
                 assignment["bed"] = resource_id
                 resource.available = False
             elif verb == "AssignRoom":
                 if resource_id not in current.rooms:
-                    return False, f"{resource_id} n'est pas une salle"
+                    return False, f"{resource_id} is not a room"
                 if "room" in assignment:
-                    return False, f"Salle déjà affectée à {pid}"
+                    return False, f"Room already assigned to {pid}"
                 assignment["room"] = resource_id
                 resource.available = False
             continue
 
         match = _ONE_PATIENT.match(action)
         if not match:
-            return False, f"Action inconnue : {action}"
+            return False, f"Unknown action: {action}"
         verb, pid = match.groups()
         if pid not in current.patients:
-            return False, f"Patient inconnu : {pid}"
+            return False, f"Unknown patient: {pid}"
         assignment = current.assignments.setdefault(pid, {})
 
         if verb == "UrgentEvaluation":
             if current.patients[pid].status != "waiting":
-                return False, f"Patient non en attente : {pid}"
+                return False, f"Patient is not waiting: {pid}"
             if "doctor" not in assignment:
-                return False, f"Aucun médecin affecté à {pid}"
+                return False, f"No doctor assigned to {pid}"
             evaluated.add(pid)
         elif verb == "TransferToICU":
             bed_id = assignment.get("bed")
             bed = current.beds.get(bed_id) if bed_id else None
             if bed is None or bed.type != "ICU":
-                return False, f"Lit ICU non réservé pour {pid}"
+                return False, f"No ICU bed reserved for {pid}"
             if pid not in evaluated:
-                return False, f"{pid} doit être évalué avant le transfert"
+                return False, f"{pid} must be evaluated before transfer"
             current.patients[pid].status = "transferred"
         elif verb == "StartMonitoring":
             if "bed" not in assignment:
-                return False, f"Lit non affecté à {pid}"
+                return False, f"No bed assigned to {pid}"
             if pid not in evaluated:
-                return False, f"{pid} doit être évalué avant la surveillance"
+                return False, f"{pid} must be evaluated before monitoring"
 
-    return True, "Plan valide"
+    return True, "Plan is valid"

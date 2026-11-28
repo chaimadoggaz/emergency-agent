@@ -1,0 +1,1 @@
+{"type":"NEW_PATIENT","time":1,"payload":{"patient":{"id":"P4","age":80,"hr":135,"bp":80,"spo2":85,"temp":39.5,"resp_rate":28,"symptoms":["ChestPain"],"vitals_history":[[110,100,92],[118,95,90],[125,90,88],[130,85,86],[135,80,85]]}}}

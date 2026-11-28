@@ -28,9 +28,9 @@ def test_missing_resources_show_required_types_and_free_counts() -> None:
     }
 
     assert _missing_resources(state, "P1", requirements) == [
-        "Médecin Cardiologie — 1 libre; autres spécialités : 1 médecin libre",
-        "Lit soins intensifs — 0 libres",
-        "Salle Examen — 1 libre",
+        "Cardiology doctor — 1 free; other specialties: 1 free doctor",
+        "ICU bed — 0 free",
+        "Exam room — 1 free",
     ]
 
     state.assignments["P1"] = {
@@ -38,5 +38,5 @@ def test_missing_resources_show_required_types_and_free_counts() -> None:
         "room": "R1",
     }
     assert _missing_resources(state, "P1", requirements) == [
-        "Lit soins intensifs — 0 libres",
+        "ICU bed — 0 free",
     ]

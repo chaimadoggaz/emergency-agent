@@ -75,7 +75,7 @@ class Agent:
                     "execution": {
                         "executed": True,
                         "actions": list(plan),
-                        "reason": "Plan validé et appliqué à l'état simulé.",
+                        "reason": "Plan validated and applied to the simulated state.",
                     },
                 }
             )
@@ -84,7 +84,7 @@ class Agent:
         if validation is not None and not validation[0]:
             reason = validation[1]
         else:
-            reason = "Aucune action validée à exécuter."
+            reason = "No validated action to execute."
         decision["execution"] = {
             "executed": False,
             "actions": [],

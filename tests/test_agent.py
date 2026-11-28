@@ -12,10 +12,10 @@ from search import search
 
 
 SCENARIO_PATH = (
-    Path(__file__).parents[1] / "data" / "scenarios" / "scenario1.json"
+    Path(__file__).parents[1] / "demo" / "scenarios" / "three_patients_one_critical.json"
 )
 SCENARIO_C_PATH = (
-    Path(__file__).parents[1] / "data" / "scenarios" / "scenario_c.json"
+    Path(__file__).parents[1] / "demo" / "scenarios" / "single_patient_deterioration.json"
 )
 
 
@@ -45,7 +45,7 @@ def test_agent_adds_ml_and_dl_predictions() -> None:
 
 def test_agent_uses_real_ml_predict_for_full_scenario() -> None:
     state = load_scenario(
-        str(Path(__file__).parents[1] / "data" / "scenarios" / "scenario_full.json")
+        str(Path(__file__).parents[1] / "demo" / "scenarios" / "full_hospital_12_patients.json")
     )
     agent = Agent(state, ml_predictor=ml_predict)
 
@@ -116,7 +116,7 @@ def test_project_agent_runs_full_decision_pipeline() -> None:
     assert "cost" in result["allocation"]
     assert "expanded" in result["allocation"]
     assert result["plan"]
-    assert result["plan_valid"] == (True, "Plan valide")
+    assert result["plan_valid"] == (True, "Plan is valid")
     assert result["execution"]["executed"] is True
     assert result["state"].assignments
 
@@ -210,7 +210,7 @@ def test_scenario_c_deterioration_replans_and_executes_icu_transfer() -> None:
     assert after["requirements"]["P2"]["risk"] == "Critical"
     assert after["allocation"]["P2"]["bed"] == "ICU1"
     assert "ReserveICUBed(P2,ICU1)" in after["plan"]
-    assert after["plan_valid"] == (True, "Plan valide")
+    assert after["plan_valid"] == (True, "Plan is valid")
     assert after["execution"]["executed"] is True
     assert after["state"].patients["P2"].status == "transferred"
     assert after["state"].assignments["P2"] == {

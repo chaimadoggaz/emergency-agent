@@ -12,8 +12,8 @@ emergency-agent/
 ├── requirements.txt
 ├── contracts.md
 ├── .gitignore
-├── data/                 # Données de simulation
-│   ├── scenarios/
+├── data/                 # Données d'entraînement ML/DL
+│   ├── labeled_data_for_ml/
 │   ├── tabular/
 │   └── timeseries/
 ├── environment/          # M1 : modèle de données, état, événements
@@ -24,7 +24,9 @@ emergency-agent/
 ├── planning/             # M5 : planificateur
 ├── agent/                # M1 : intégration et boucle principale
 ├── tests/
-├── demo/
+├── demo/                 # Entrées de démonstration
+│   ├── scenarios/        # États initiaux de l'hôpital
+│   └── events/           # Événements JSON pour la CLI (--event)
 └── report/
 ```
 
@@ -43,36 +45,35 @@ pip install -r requirements.txt
 Depuis la racine du projet :
 
 ```bash
-python -m agent data/scenarios/scenario1.json
+python -m agent demo/scenarios/three_patients_one_critical.json
 ```
 
 Pour appliquer un événement JSON après le chargement du scénario :
 
 ```bash
-python -m agent data/scenarios/scenario1.json --event event.json
+python -m agent demo/scenarios/three_patients_one_critical.json --event demo/events/new_critical_patient_p4.json
 ```
 
-La CLI exécute le pipeline intégré : faits d'environnement, prédictions ML/DL,
-inférence de la base de connaissances, allocation par Search et génération puis
-validation du plan. Tout plan valide est ensuite exécuté dans la simulation :
-les affectations et la disponibilité des ressources sont mises à jour.
+Les scénarios, les événements compatibles et leur format sont décrits dans
+[demo/README.md](demo/README.md). Dans l'interface, un événement se saisit via
+**Événements** (formulaires ou onglet **Importer JSON**).
 
 ## Interface visuelle
 
 L'interface Streamlit accepte n'importe quel fichier `.json` respectant le
 format décrit dans [contracts.md](contracts.md), et pas uniquement les
-scénarios inclus dans `data/scenarios/`.
+scénarios inclus dans `demo/scenarios/`.
 
 ```bash
 streamlit run app.py
 ```
 
 Pour tester le scénario C dans l'interface, importer
-`data/scenarios/scenario_c.json`, ouvrir **Événements**, choisir
+`demo/scenarios/single_patient_deterioration.json`, ouvrir **Événements**, choisir
 **Mise à jour des constantes** pour `P2`, puis saisir FC `110`, TA `95` et
 SpO2 `91`. Le nouveau plan doit transférer P2 vers `ICU1`.
 
-Avec `scenario_full.json`, les ressources du cycle initial sont occupées ou
+Avec `full_hospital_12_patients.json`, les ressources du cycle initial sont occupées ou
 indisponibles. Pour obtenir une nouvelle allocation après la détérioration de
 P2, appliquer dans cet ordre, en revenant à **Événements** entre chaque action :
 

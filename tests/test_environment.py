@@ -11,7 +11,7 @@ from environment.loader import load_scenario
 
 
 SCENARIO_PATH = (
-    Path(__file__).parents[1] / "data" / "scenarios" / "scenario1.json"
+    Path(__file__).parents[1] / "demo" / "scenarios" / "three_patients_one_critical.json"
 )
 
 
@@ -153,7 +153,7 @@ def test_vitals_update_cannot_reactivate_discharged_patient() -> None:
     state = load_scenario(str(SCENARIO_PATH))
     state.patients["P1"].status = "discharged"
 
-    with pytest.raises(ValueError, match="patient sorti"):
+    with pytest.raises(ValueError, match="discharged patient"):
         apply_event(
             state,
             {
@@ -215,7 +215,7 @@ def test_execute_plan_updates_patient_assignments_and_resources() -> None:
 def test_execute_plan_rejects_unknown_action_without_mutating_state() -> None:
     state = load_scenario(str(SCENARIO_PATH))
 
-    with pytest.raises(ValueError, match="Action inconnue"):
+    with pytest.raises(ValueError, match="Unknown action"):
         execute_plan(state, ["UnknownAction(P1)"])
 
     assert state.assignments == {}
@@ -252,9 +252,9 @@ def test_unknown_event_or_resource_is_rejected() -> None:
     """Les événements invalides produisent une erreur explicite."""
     state = load_scenario(str(SCENARIO_PATH))
 
-    with pytest.raises(ValueError, match="Type d'événement inconnu"):
+    with pytest.raises(ValueError, match="Unknown event type"):
         apply_event(state, {"type": "UNKNOWN", "time": 1, "payload": {}})
-    with pytest.raises(ValueError, match="Ressource inconnue"):
+    with pytest.raises(ValueError, match="Unknown resource"):
         apply_event(
             state,
             {

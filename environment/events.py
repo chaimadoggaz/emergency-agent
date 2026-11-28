@@ -10,12 +10,12 @@ def apply_event(state: State, event: Dict[str, Any]) -> State:
     """Applique un événement et retourne un nouvel état indépendant."""
     event_type = event.get("type")
     if not isinstance(event_type, str):
-        raise ValueError("L'événement doit contenir un type valide.")
+        raise ValueError("The event must have a valid type.")
     if "time" not in event:
-        raise ValueError("L'événement doit contenir un temps.")
+        raise ValueError("The event must have a time.")
     payload = event.get("payload")
     if not isinstance(payload, dict):
-        raise ValueError("L'événement doit contenir un payload objet.")
+        raise ValueError("The event payload must be an object.")
 
     updated = state.copy()
     updated.time = event["time"]
@@ -33,7 +33,7 @@ def apply_event(state: State, event: Dict[str, Any]) -> State:
     elif event_type == "PATIENT_DISCHARGED":
         _discharge_patient(updated, payload)
     else:
-        raise ValueError(f"Type d'événement inconnu : {event_type}")
+        raise ValueError(f"Unknown event type: {event_type}")
 
     return updated
 
@@ -148,12 +148,12 @@ def plan_still_valid(plan: Any, state: State) -> bool:
 def _add_patient(state: State, payload: Dict[str, Any]) -> None:
     patient_data = payload.get("patient")
     if not isinstance(patient_data, dict):
-        raise ValueError("NEW_PATIENT.payload.patient doit être un objet.")
+        raise ValueError("NEW_PATIENT.payload.patient must be an object.")
     patient_id = patient_data.get("id")
     if not isinstance(patient_id, str) or not patient_id:
-        raise ValueError("Le nouveau patient doit avoir un identifiant.")
+        raise ValueError("The new patient must have an ID.")
     if patient_id in state.patients:
-        raise ValueError(f"Le patient existe déjà : {patient_id}")
+        raise ValueError(f"Patient already exists: {patient_id}")
 
     state.patients[patient_id] = Patient(
         id=patient_id,
@@ -176,15 +176,15 @@ def _set_resource_availability(
 ) -> None:
     resource_id = payload.get("resource")
     if not isinstance(resource_id, str) or not resource_id:
-        raise ValueError("Le payload doit contenir resource.")
+        raise ValueError("The payload must contain resource.")
     resource = state.get_resource(resource_id)
     if resource is None:
-        raise ValueError(f"Ressource inconnue : {resource_id}")
+        raise ValueError(f"Unknown resource: {resource_id}")
     if available:
         for assignment in state.assignments.values():
             if resource_id in assignment.values():
                 raise ValueError(
-                    f"La ressource est encore affectée : {resource_id}"
+                    f"Resource is still assigned: {resource_id}"
                 )
     else:
         for patient_id, assignment in list(state.assignments.items()):
@@ -205,14 +205,14 @@ def _set_resource_availability(
 def _update_vitals(state: State, payload: Dict[str, Any]) -> None:
     patient_id = payload.get("patient_id")
     if not isinstance(patient_id, str) or patient_id not in state.patients:
-        raise ValueError(f"Patient inconnu : {patient_id}")
+        raise ValueError(f"Unknown patient: {patient_id}")
     patient = state.patients[patient_id]
     required = ("hr", "bp", "spo2")
     if any(key not in payload for key in required):
-        raise ValueError("VITALS_UPDATE doit contenir hr, bp et spo2.")
+        raise ValueError("VITALS_UPDATE must contain hr, bp and spo2.")
     if patient.status == "discharged":
         raise ValueError(
-            f"Impossible de mettre à jour les constantes du patient sorti : "
+            f"Cannot update vitals of discharged patient: "
             f"{patient_id}"
         )
     patient.hr = payload["hr"]
@@ -229,7 +229,7 @@ def _update_vitals(state: State, payload: Dict[str, Any]) -> None:
 def _discharge_patient(state: State, payload: Dict[str, Any]) -> None:
     patient_id = payload.get("patient_id")
     if not isinstance(patient_id, str) or patient_id not in state.patients:
-        raise ValueError(f"Patient inconnu : {patient_id}")
+        raise ValueError(f"Unknown patient: {patient_id}")
     state.patients[patient_id].status = "discharged"
     state.patients[patient_id].monitored = False
     assignment = state.assignments.pop(patient_id, None)
