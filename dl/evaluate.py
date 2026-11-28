@@ -271,10 +271,10 @@ def main() -> None:
         )
 
     # ---- 8. scenario patients
-    scen = ROOT / "data" / "scenarios" / "scenario_full.json"
+    scen = ROOT / "demo" / "scenarios" / "full_hospital_12_patients.json"
     if scen.exists() and main_name in predictors:
         data = json.loads(scen.read_text(encoding="utf-8"))
-        md.append("## 6. Predictions on `scenario_full.json`\n")
+        md.append("## 6. Predictions on `full_hospital_12_patients.json`\n")
         md.append("| Patient | Last reading | Rule label | GRU | LSTM |")
         md.append("|---|---|---|---|---|")
         for p in data["patients"]:

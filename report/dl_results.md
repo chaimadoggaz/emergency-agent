@@ -80,7 +80,7 @@ weighted avg      0.893     0.894     0.893      6000
 
 93.5% of errors are on sequences whose score sits exactly at a threshold; 100.0% of errors are to an adjacent class. The rule uses hard cut-offs (e.g. HR 110 vs 111 bpm changes the band), so these cases differ from the next class by about one unit of measurement.
 
-## 6. Predictions on `scenario_full.json`
+## 6. Predictions on `full_hospital_12_patients.json`
 
 | Patient | Last reading | Rule label | GRU | LSTM |
 |---|---|---|---|---|

@@ -40,6 +40,8 @@ UrgentEvaluation(P3)
 | `CancelReservation(p,r)` | `r` est actuellement réservée pour `p` | `r` redevient disponible |
 
 Les schémas complets sont dans `actions.py` ; `python -m planning.actions` génère le tableau en Markdown.
+Après validation réussie, l'agent M1 exécute les actions sur une copie de
+l'état et conserve les affectations ainsi que les changements de disponibilité.
 
 ## Construction du plan (`make_plan`)
 

@@ -33,13 +33,13 @@ def unify(
     theta = {} if theta is None else dict(theta)
 
     if isinstance(x, Atom) and isinstance(y, Atom):
-        _log(trace, f"Unifier {x} et {y}")
+        _log(trace, f"Unify {x} and {y}")
         if x.predicate != y.predicate:
-            _log(trace, f"  échec : prédicats différents "
+            _log(trace, f"  failure: different predicates "
                         f"({x.predicate} != {y.predicate})")
             return None
         if len(x.args) != len(y.args):
-            _log(trace, f"  échec : arités différentes "
+            _log(trace, f"  failure: different arities "
                         f"({len(x.args)} != {len(y.args)})")
             return None
         for a, b in zip(x.args, y.args):
@@ -47,11 +47,11 @@ def unify(
             if result is None:
                 return None
             theta = result
-        _log(trace, f"  succès : theta = {format_substitution(theta)}")
+        _log(trace, f"  success: theta = {format_substitution(theta)}")
         return theta
 
     if isinstance(x, Atom) or isinstance(y, Atom):
-        _log(trace, f"  échec : {x} et {y} ne sont pas de même nature")
+        _log(trace, f"  failure: {x} and {y} are not of the same kind")
         return None
     return _unify_terms(x, y, theta, trace)
 
@@ -61,13 +61,13 @@ def _unify_terms(
 ) -> Optional[Substitution]:
     s, t = walk(a, theta), walk(b, theta)
     if s == t:
-        _log(trace, f"  {s} = {t} : déjà identiques")
+        _log(trace, f"  {s} = {t}: already identical")
         return theta
     if isinstance(s, Var):
         return _bind(s, t, theta, trace)
     if isinstance(t, Var):
         return _bind(t, s, theta, trace)
-    _log(trace, f"  échec : constantes différentes {s} != {t}")
+    _log(trace, f"  failure: different constants {s} != {t}")
     return None
 
 

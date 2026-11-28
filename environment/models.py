@@ -24,6 +24,7 @@ class Patient:
         "waiting", "under_treatment", "transferred", "discharged"
     ] = "waiting"
     vitals_history: List[List[int]] = field(default_factory=list)
+    monitored: bool = False
 
     def low_bp(self) -> bool:
         """Indique si la tension systolique est basse."""

@@ -21,7 +21,7 @@ from .kb import KnowledgeBase
 from .terms import parse_atom
 from .unify import unify
 
-SCENARIO = Path(__file__).parents[1] / "data" / "scenarios" / "scenario1.json"
+SCENARIO = Path(__file__).parents[1] / "demo" / "scenarios" / "three_patients_one_critical.json"
 
 # Prédictions écrites à la main en attendant M3/M4.
 PREDICTIONS = [

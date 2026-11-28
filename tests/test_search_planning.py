@@ -5,7 +5,7 @@ from planning import make_plan, validate_plan
 from search import search
 
 
-SCENARIO = "data/scenarios/scenario1.json"
+SCENARIO = "demo/scenarios/three_patients_one_critical.json"
 
 # Clés de métadonnées retournées par search() (ce ne sont pas des patients).
 RESERVED_KEYS = {"cost", "expanded", "duration_ms", "method", "unallocated"}
@@ -164,7 +164,7 @@ def test_validate_plan_rejects_unavailable_resource() -> None:
         state,
     )
     assert not ok
-    assert "indisponible" in reason
+    assert "unavailable" in reason
 
 
 def test_validate_plan_rejects_transfer_without_icu_bed() -> None:

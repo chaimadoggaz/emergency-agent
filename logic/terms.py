@@ -197,13 +197,13 @@ def parse_term(text: str) -> Term:
     """``x`` -> Var, ``P1`` -> Const, ``0.91`` -> Const(0.91)."""
     text = text.strip()
     if not text:
-        raise ValueError("Terme vide.")
+        raise ValueError("Empty term.")
     if _INT_RE.match(text):
         return Const(int(text))
     if _FLOAT_RE.match(text):
         return Const(float(text))
     if not _NAME_RE.match(text):
-        raise ValueError(f"Terme invalide : {text!r}")
+        raise ValueError(f"Invalid term: {text!r}")
     if text[0].islower() or text[0] == "_":
         return Var(text)
     return Const(text)
@@ -213,11 +213,11 @@ def parse_atom(text: str) -> Atom:
     """Analyse ``Pred(a,b,...)``."""
     match = _ATOM_RE.match(text)
     if not match:
-        raise ValueError(f"Atome invalide : {text!r}")
+        raise ValueError(f"Invalid atom: {text!r}")
     predicate, inner = match.group(1), match.group(2)
     if not predicate[0].isupper():
         raise ValueError(
-            f"Un prédicat doit commencer par une majuscule : {text!r}"
+            f"A predicate must start with an uppercase letter: {text!r}"
         )
     if inner is None or not inner.strip():
         return Atom(predicate, ())
@@ -241,18 +241,18 @@ def parse_fact(text: str) -> Atom:
     """Analyse un fait ; il doit être clos (sans variable)."""
     atom = parse_atom(text)
     if not atom.is_ground():
-        raise ValueError(f"Un fait ne doit pas contenir de variable : {text!r}")
+        raise ValueError(f"A fact must not contain variables: {text!r}")
     return atom
 
 
 def parse_rule(text: str, name: str = "") -> Rule:
     """Analyse ``A AND B -> C``."""
     if "->" not in text:
-        raise ValueError(f"Règle sans '->' : {text!r}")
+        raise ValueError(f"Rule without '->': {text!r}")
     body, head = text.split("->", 1)
     parts = [p for p in _AND_RE.split(body.strip()) if p.strip()]
     if not parts:
-        raise ValueError(f"Règle sans prémisse : {text!r}")
+        raise ValueError(f"Rule without premises: {text!r}")
     premises = tuple(parse_literal(p) for p in parts)
     conclusion = parse_atom(head)
 
@@ -268,6 +268,6 @@ def parse_rule(text: str, name: str = "") -> Rule:
     if unbound:
         names = ", ".join(sorted(v.name for v in unbound))
         raise ValueError(
-            f"Variables non liées par une prémisse ({names}) : {text!r}"
+            f"Variables not bound by any premise ({names}): {text!r}"
         )
     return Rule(premises, conclusion, name)

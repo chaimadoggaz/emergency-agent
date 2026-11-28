@@ -78,7 +78,7 @@ Toutes les commandes se lancent **depuis la racine du projet**
 python -m logic.demo
 ```
 
-Le script charge le scénario A (`data/scenarios/scenario1.json`) avec le
+Le script charge le scénario A (`demo/scenarios/three_patients_one_critical.json`) avec le
 loader de M1, ajoute des prédictions ML/DL écrites à la main (en attendant
 M3/M4), puis affiche dans l'ordre :
 
@@ -116,7 +116,7 @@ python -m pytest tests/test_logic.py -v
 streamlit run app.py
 ```
 
-1. Importer `data/scenarios/scenario1.json`.
+1. Importer `demo/scenarios/three_patients_one_critical.json`.
 2. Section **Base de connaissances et inférence** : ouvrir *Preuves ML / DL
    saisies à la main* et coller :
    ```text

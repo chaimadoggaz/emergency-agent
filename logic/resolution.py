@@ -49,7 +49,7 @@ class Clause:
 
     def __str__(self) -> str:
         if not self.literals:
-            return "[] (clause vide)"
+            return "[] (empty clause)"
         return " | ".join(str(lit) for lit in self.literals)
 
 
@@ -59,12 +59,12 @@ def rule_to_clause(rule: Rule) -> Clause:
 
 
 def fact_to_clause(fact: Atom) -> Clause:
-    return Clause((ClauseLiteral(fact, True),), "fait")
+    return Clause((ClauseLiteral(fact, True),), "fact")
 
 
 def goal_clause(goals: Sequence[Literal], theta: Substitution) -> Clause:
     return Clause(
-        tuple(ClauseLiteral(substitute(g, theta), False) for g in goals), "but"
+        tuple(ClauseLiteral(substitute(g, theta), False) for g in goals), "goal"
     )
 
 
@@ -133,7 +133,7 @@ class _Prover:
             yield theta, path
             return
         if depth > self.max_depth or self.steps > self.max_steps:
-            self._note(depth, "limite de profondeur atteinte -> abandon")
+            self._note(depth, "depth limit reached -> giving up")
             return
 
         index = select_literal(goals, theta)
@@ -145,12 +145,12 @@ class _Prover:
         if isinstance(goal, Comparison):
             self.steps += 1
             if goal.evaluate(theta):
-                self._note(depth, f"{shown} est VRAI (prédicat intégré)")
-                step = _Step(current, f"prédicat intégré : {shown} est VRAI",
+                self._note(depth, f"{shown} is TRUE (built-in predicate)")
+                step = _Step(current, f"built-in predicate: {shown} is TRUE",
                              "{}", goal_clause(rest, theta))
                 yield from self.solve(rest, theta, depth + 1, path + [step])
             else:
-                self._note(depth, f"{shown} est FAUX -> échec de la branche")
+                self._note(depth, f"{shown} is FALSE -> branch fails")
             return
 
         matched = False
@@ -160,8 +160,8 @@ class _Prover:
             if new_theta is None:
                 continue
             matched = True
-            self._note(depth, f"~{shown} résolu avec le fait {fact}")
-            step = _Step(current, f"{fact}   [fait]",
+            self._note(depth, f"~{shown} resolved with fact {fact}")
+            step = _Step(current, f"{fact}   [fact]",
                          _new_bindings(theta, new_theta),
                          goal_clause(rest, new_theta))
             yield from self.solve(rest, new_theta, depth + 1, path + [step])
@@ -173,7 +173,7 @@ class _Prover:
             if new_theta is None:
                 continue
             matched = True
-            self._note(depth, f"~{shown} résolu avec {rule.name}")
+            self._note(depth, f"~{shown} resolved with {rule.name}")
             new_goals = renamed.premises + rest
             step = _Step(current,
                          f"{rule_to_clause(renamed)}   [{rule.name}]",
@@ -183,8 +183,8 @@ class _Prover:
                                   path + [step])
 
         if not matched:
-            self._note(depth, f"aucune clause ne contient {shown} positif "
-                              f"-> échec de la branche")
+            self._note(depth, f"no clause contains {shown} as a positive literal "
+                              f"-> branch fails")
 
 
 def _new_bindings(old: Substitution, new: Substitution) -> str:
@@ -205,32 +205,32 @@ def prove(
     instanciée (utile si elle contient des variables).
     """
     prover = _Prover(facts, rules, max_depth, max_steps)
-    negated = Clause((ClauseLiteral(query, False),), "requête niée")
+    negated = Clause((ClauseLiteral(query, False),), "negated query")
     trace = [
-        f"Requête : {query} ?",
-        f"On ajoute la négation de la requête à la KB : {negated}",
-        "Recherche d'une réfutation (résolution linéaire) :",
+        f"Query: {query}?",
+        f"Add the negated query to the KB: {negated}",
+        "Searching for a refutation (linear resolution):",
     ]
 
     for theta, path in prover.solve((query,), {}, 0, []):
         for number, step in enumerate(path, start=1):
-            trace.append(f"Étape {number} :")
-            trace.append(f"  clause but    : {step.goal}")
-            trace.append(f"  résolue avec  : {step.partner}")
-            trace.append(f"  unificateur   : {step.unifier}")
-            trace.append(f"  résolvante    : {step.resolvent}")
+            trace.append(f"Step {number}:")
+            trace.append(f"  goal clause   : {step.goal}")
+            trace.append(f"  resolved with : {step.partner}")
+            trace.append(f"  unifier       : {step.unifier}")
+            trace.append(f"  resolvent     : {step.resolvent}")
         answer = substitute(query, theta)
-        trace.append("Clause vide obtenue : KB AND ~Q est insatisfiable, "
-                     f"donc KB |= {answer}")
+        trace.append("Empty clause derived: KB AND ~Q is unsatisfiable, "
+                     f"therefore KB |= {answer}")
         if query.variables():
-            trace.append(f"Réponse : {answer}   "
+            trace.append(f"Answer: {answer}   "
                          f"{format_substitution(theta, only=query.variables())}")
         return True, trace, answer
 
-    trace.append("Exploration :")
+    trace.append("Exploration:")
     trace.extend("  " + line for line in prover.log[:80])
     if len(prover.log) > 80:
-        trace.append(f"  ... ({len(prover.log) - 80} lignes supplémentaires)")
-    trace.append("Aucune clause vide n'a pu être dérivée : "
-                 f"{query} ne découle pas de la KB.")
+        trace.append(f"  ... ({len(prover.log) - 80} more lines)")
+    trace.append("No empty clause could be derived: "
+                 f"{query} does not follow from the KB.")
     return False, trace, None

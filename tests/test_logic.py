@@ -10,7 +10,7 @@ from logic import KnowledgeBase, parse_atom, parse_rule, unify
 from logic.terms import Comparison, Const, Var
 
 SCENARIO_PATH = (
-    Path(__file__).parents[1] / "data" / "scenarios" / "scenario1.json"
+    Path(__file__).parents[1] / "demo" / "scenarios" / "three_patients_one_critical.json"
 )
 
 
@@ -49,7 +49,7 @@ def test_unify_fails_on_constant_clash() -> None:
     trace: list = []
     assert unify(parse_atom("HasSymptom(P1,ChestPain)"),
                  parse_atom("HasSymptom(P1,Fever)"), trace=trace) is None
-    assert any("échec" in line for line in trace)
+    assert any("failure" in line for line in trace)
 
 
 def test_unify_respects_existing_bindings() -> None:
@@ -121,7 +121,7 @@ def test_query_proves_requires_icu_back_to_dl_risk() -> None:
     text = "\n".join(trace)
     assert "~RequiresICU(P1)" in text
     assert "DL_Risk(P1,Critical,0.91)" in text
-    assert "clause vide" in text
+    assert "empty clause" in text
 
 
 def test_query_fails_without_evidence() -> None:

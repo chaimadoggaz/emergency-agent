@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
-from dl import dl_predict
 from environment.loader import load_scenario
 
 from .agent import Agent
@@ -25,7 +24,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     state = load_scenario(str(args.scenario))
-    agent = Agent(state, dl_predictor=dl_predict)
+    agent = Agent.with_project_modules(state)
     result = agent.run_cycle()
     if args.event is not None:
         with args.event.open("r", encoding="utf-8") as event_file:
@@ -42,7 +41,31 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for prediction in result["predictions"]:
         print(f"- {prediction}")
 
+    derived, trace = result["inference"]
+    print("\nFaits dérivés :")
+    for fact in derived:
+        print(f"- {fact}")
+
+    print("\nRequirements :")
+    print(result["requirements"])
+
+    print("\nAllocation :")
+    print(result["allocation"])
+
+    print("\nPlan :")
+    for action in result["plan"]:
+        print(f"- {action}")
+    if result["plan_valid"] is not None:
+        valid, reason = result["plan_valid"]
+        print(f"Validation : {'valide' if valid else 'invalide'} — {reason}")
+    execution = result["execution"]
+    if execution["executed"]:
+        print("\nExécution : plan appliqué à l'état simulé")
+        for action in execution["actions"]:
+            print(f"- {action}")
+    else:
+        print(f"\nExécution : non appliquée — {execution['reason']}")
+
     if args.event is not None:
         print("\nÉvénement appliqué :", args.event)
-    print("\nIntégrations en attente : KB, ML, Search et Planning.")
     return 0
