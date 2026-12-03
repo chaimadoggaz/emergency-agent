@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --ink: #1f3346; --muted: #627589; --teal: #0b7a75; --line: #e1e8ee; --navy: #13293d;
+    --critical: #c0392b; --high: #d9822b; --medium: #3570b0; --low: #23805a;
+    --hr: #3ddc84; --spo2: #3fc9ff; --bp: #ff8a65; --rr: #ffd54f; --screen: #0b141b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; color: var(--ink);
+    font-family: "Source Sans Pro", "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 2px 2px 12px; }
+  .seg { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .seg button { border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 650; color: var(--muted);
+    padding: 5px 11px; border-radius: 7px; cursor: pointer; transition: background .15s, color .15s; }
+  .seg button:hover { background: #e8f4f3; }
+  .seg button.on { background: var(--teal); color: #fff; }
+  .bar .count { font-size: 13px; color: var(--muted); margin-left: auto; }
+  .bar .count b { color: var(--ink); }
+  .speed { font-size: 12.5px; color: var(--muted); display: none; align-items: center; gap: 6px; }
+  .speed.show { display: inline-flex; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; padding: 2px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+    border-top: 4px solid var(--c); box-shadow: 0 1px 2px rgba(19,41,61,.05);
+    animation: rise .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d); }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+  .card.alarm { animation: rise .45s cubic-bezier(.2,.8,.2,1) both, alarm 1.2s ease-in-out infinite; animation-delay: var(--d), 0s; }
+  @keyframes alarm { 50% { box-shadow: 0 0 0 3px rgba(192,57,43,.35), 0 0 18px rgba(192,57,43,.25); } }
+  .card.dim { opacity: .55; }
+  header { display: flex; align-items: center; gap: 10px; padding: 9px 12px 8px; }
+  .pid { font-size: 19px; font-weight: 800; color: var(--navy); letter-spacing: -.01em; }
+  .meta { font-size: 12.5px; color: var(--muted); line-height: 1.25; flex: 1; min-width: 0; }
+  .meta b { color: var(--ink); font-weight: 650; }
+  .risk { font-size: 11.5px; font-weight: 800; color: #fff; background: var(--c); padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  .alarm .risk { animation: flash 1s steps(2, start) infinite; }
+  @keyframes flash { to { visibility: hidden; } }
+  .screen { background: var(--screen); display: grid; grid-template-columns: 1fr 112px; gap: 0; margin: 0 10px; border-radius: 10px 10px 0 0;
+    overflow: hidden; border: 1px solid #1b2a35; border-bottom: 0; }
+  .waves { display: grid; grid-template-rows: 46px 34px 26px; padding: 4px 0 4px 6px; }
+  .wave { position: relative; }
+  .wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .wl { position: absolute; left: 2px; top: 1px; font-size: 9.5px; font-weight: 700; z-index: 1; letter-spacing: .04em; }
+  .nums { display: grid; grid-template-rows: 1fr 1fr 1fr auto; border-left: 1px solid #1c2c37; }
+  .num { display: flex; flex-direction: column; justify-content: center; padding: 2px 9px; line-height: 1; border-bottom: 1px solid #16242e; }
+  .num i { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .05em; opacity: .85; }
+  .num b { font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .num s { text-decoration: none; font-size: 9px; opacity: .7; }
+  .num.hr { color: var(--hr); } .num.spo2 { color: var(--spo2); } .num.bp { color: var(--bp); }
+  .num.small { color: #c9d6df; flex-direction: row; justify-content: space-between; align-items: baseline; gap: 4px; padding: 5px 9px; border: 0; }
+  .num.small b { font-size: 13px; }
+  .num.bad b, .num.small .bad b { animation: badblink .9s steps(2, start) infinite; color: #ff4d4d; }
+  @keyframes badblink { to { opacity: .25; } }
+  .trend { background: var(--screen); margin: 0 10px; border-radius: 0 0 10px 10px; border: 1px solid #1b2a35; border-top: 1px dashed #1f313d;
+    position: relative; height: 70px; }
+  .trend canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .trend .tl { position: absolute; right: 8px; top: 4px; font-size: 9.5px; color: #8ea3b3; font-weight: 600; z-index: 1; }
+  .trend .empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11.5px; color: #8ea3b3; }
+  .ai { padding: 9px 12px 11px; display: grid; gap: 6px; }
+  .pred { display: grid; grid-template-columns: 26px 70px 1fr 36px; align-items: center; gap: 8px; font-size: 12.5px; }
+  .pred .src { font-weight: 800; color: var(--muted); font-size: 11px; }
+  .pred .lab { font-weight: 700; color: var(--pc); }
+  .track { height: 7px; background: #edf1f5; border-radius: 999px; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: var(--pc); border-radius: 999px; transition: width 1s cubic-bezier(.2,.8,.2,1); }
+  .pred .p { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 650; }
+  .pred.none { grid-template-columns: 26px 1fr; color: var(--muted); font-size: 12px; }
+  .sym { font-size: 12px; color: var(--muted); }
+  .sym span { display: inline-block; background: #f3f6f9; border-radius: 6px; padding: 1px 6px; margin: 2px 3px 0 0; color: #34495e; }
+  .emptyall { padding: 40px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="seg" id="mode">
+    <button data-mode="live" class="on" title="Current values with live waveforms">Live</button>
+    <button data-mode="replay" title="Step through each patient's recorded readings">Replay history</button>
+  </div>
+  <div class="seg" id="filter">
+    <button data-f="all" class="on">All</button>
+    <button data-f="urgent">Critical &amp; High</button>
+    <button data-f="waiting">Waiting</button>
+    <button data-f="bed">In a bed</button>
+    <button data-f="discharged">Discharged</button>
+  </div>
+  <span class="speed" id="speed">Reading <b id="rlabel">–</b></span>
+  <span class="count" id="count"></span>
+</div>
+<div class="grid" id="grid"></div>
+
+<script type="application/json" id="payload">__PAYLOAD__</script>
+<script>
+(function () {
+  const data = JSON.parse(document.getElementById('payload').textContent);
+  const RISK = { Critical: '#c0392b', High: '#d9822b', Medium: '#3570b0', Low: '#23805a' };
+  const ORDER = { Critical: 4, High: 3, Medium: 2, Low: 1 };
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const grid = document.getElementById('grid');
+  let mode = 'live', filter = 'all';
+
+  const patients = data.patients.slice().sort((a, b) =>
+    (a.status === 'discharged') - (b.status === 'discharged') ||
+    (ORDER[b.risk] || 0) - (ORDER[a.risk] || 0) || (b.priority ?? 0) - (a.priority ?? 0) || a.id.localeCompare(b.id));
+
+  const bad = {
+    hr: v => v > 120 || v < 50, spo2: v => v < 90, bp: v => v < 90, temp: v => v >= 39 || v < 35, rr: v => v > 24 || v < 10,
+  };
+
+  function predRow(name, pred, p) {
+    if (!pred) {
+      const why = name === 'DL'
+        ? (p.history.length < 3 ? `Needs 3+ readings (has ${p.history.length}) — ML decides alone` : 'No prediction')
+        : 'No prediction';
+      return `<div class="pred none"><span class="src">${name}</span><span>${esc(why)}</span></div>`;
+    }
+    const c = RISK[pred.label] || '#627589';
+    return `<div class="pred" style="--pc:${c}"><span class="src">${name}</span><span class="lab">${esc(pred.label)}</span>
+      <div class="track"><div class="fill" data-w="${Math.round(pred.p * 100)}"></div></div><span class="p">${Number(pred.p).toFixed(2)}</span></div>`;
+  }
+
+  // ---------- build cards ----------
+  const monitors = [];
+  patients.forEach((p, i) => {
+    const color = RISK[p.risk] || RISK.Low;
+    const card = document.createElement('div');
+    card.className = 'card' + (p.risk === 'Critical' && p.status !== 'discharged' ? ' alarm' : '') + (p.status === 'discharged' ? ' dim' : '');
+    card.style.setProperty('--c', color);
+    card.style.setProperty('--d', (i * 60) + 'ms');
+    card.innerHTML = `
+      <header>
+        <div class="pid">${esc(p.id)}</div>
+        <div class="meta"><b>${esc(p.age)} y</b> · ${esc(p.location_label)}<br>${esc(p.status_label)}</div>
+        <span class="risk">${esc(p.risk)}${p.priority != null ? ' · P' + esc(p.priority) : ''}</span>
+      </header>
+      <div class="screen">
+        <div class="waves">
+          <div class="wave"><span class="wl" style="color:var(--hr)">ECG II</span><canvas data-w="ecg"></canvas></div>
+          <div class="wave"><span class="wl" style="color:var(--spo2)">PLETH</span><canvas data-w="pleth"></canvas></div>
+          <div class="wave"><span class="wl" style="color:var(--rr)">RESP</span><canvas data-w="resp"></canvas></div>
+        </div>
+        <div class="nums">
+          <div class="num hr" data-k="hr"><i>HR</i><b>–</b><s>bpm</s></div>
+          <div class="num spo2" data-k="spo2"><i>SpO₂</i><b>–</b><s>%</s></div>
+          <div class="num bp" data-k="bp"><i>NIBP SYS</i><b>–</b><s>mmHg</s></div>
+          <div class="num small"><span data-k="temp"><i>T°</i> <b>${esc(Number(p.temp).toFixed(1))}</b></span><span data-k="rr"><i>RR</i> <b>${esc(p.resp_rate)}</b></span></div>
+        </div>
+      </div>
+      <div class="trend">
+        <span class="tl">${p.history.length ? `Trend · ${p.history.length} reading${p.history.length > 1 ? 's' : ''}` : ''}</span>
+        ${p.history.length ? '<canvas></canvas>' : '<div class="empty">No recorded readings yet</div>'}
+      </div>
+      <div class="ai">
+        ${predRow('ML', p.ml, p)}
+        ${predRow('DL', p.dl, p)}
+        <div class="sym">${p.symptoms.length ? p.symptoms.map(s => `<span>${esc(s)}</span>`).join('') : 'No symptoms reported'}</div>
+      </div>`;
+    grid.appendChild(card);
+    const m = {
+      p, card,
+      waves: [...card.querySelectorAll('.wave canvas')].map(c => ({ canvas: c, ctx: c.getContext('2d'), kind: c.dataset.w, x: 0, last: null, phase: Math.random() })),
+      trend: card.querySelector('.trend canvas'),
+      nums: { hr: card.querySelector('[data-k="hr"]'), spo2: card.querySelector('[data-k="spo2"]'), bp: card.querySelector('[data-k="bp"]') },
+      small: { temp: card.querySelector('[data-k="temp"]'), rr: card.querySelector('[data-k="rr"]') },
+      replay: 0, hold: 0, reveal: 0,
+    };
+    monitors.push(m);
+    if (bad.temp(p.temp)) m.small.temp.classList.add('bad');
+    if (bad.rr(p.resp_rate)) m.small.rr.classList.add('bad');
+  });
+  if (!patients.length) grid.innerHTML = '<div class="emptyall">No patients in this scenario yet. Admit one from the “Admit patient” view.</div>';
+  requestAnimationFrame(() => document.querySelectorAll('.fill').forEach(f => { f.style.width = f.dataset.w + '%'; }));
+
+  // ---------- canvas sizing ----------
+  function fit(canvas) {
+    const r = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; return true; }
+    return false;
+  }
+
+  // ---------- waveforms ----------
+  const g = (x, c, w, a) => a * Math.exp(-((x - c) ** 2) / (2 * w * w));
+  const SHAPES = {
+    ecg: f => g(f, .16, .025, .12) + g(f, .34, .009, -.14) + g(f, .37, .011, 1) + g(f, .40, .010, -.28) + g(f, .62, .045, .3),
+    pleth: f => g(f, .22, .07, 1) + g(f, .45, .06, .38),
+    resp: f => .5 - .5 * Math.cos(2 * Math.PI * f),
+  };
+  const COLORS = { ecg: '#3ddc84', pleth: '#3fc9ff', resp: '#ffd54f' };
+  const SWEEP = 70; // css px per second
+
+  function current(m) {
+    const p = m.p;
+    if (mode === 'replay' && p.history.length) {
+      const h = p.history, i = Math.min(Math.floor(m.replay), h.length - 1), j = Math.min(i + 1, h.length - 1), t = m.replay - i;
+      const lerp = k => h[i][k] + (h[j][k] - h[i][k]) * Math.min(1, t * 1.6);
+      return { hr: lerp(0), bp: lerp(1), spo2: lerp(2) };
+    }
+    return { hr: p.hr, bp: p.bp, spo2: p.spo2 };
+  }
+
+  function drawWave(m, w, dt, vit) {
+    const { canvas, ctx } = w;
+    if (fit(canvas)) { w.x = 0; w.last = null; ctx.clearRect(0, 0, canvas.width, canvas.height); }
+    const dpr = canvas.width / Math.max(1, canvas.getBoundingClientRect().width);
+    const W = canvas.width, H = canvas.height, pad = 5 * dpr;
+    const freq = w.kind === 'resp' ? Math.max(4, m.p.resp_rate) / 60 : Math.max(20, vit.hr) / 60;
+    const amp = w.kind === 'pleth' ? Math.max(.35, Math.min(1, (vit.spo2 - 75) / 25)) : 1;
+    const steps = Math.max(1, Math.round(SWEEP * dt * dpr));
+    ctx.lineWidth = 1.6 * dpr; ctx.strokeStyle = COLORS[w.kind]; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let s = 0; s < steps; s++) {
+      w.phase = (w.phase + freq / (SWEEP * dpr)) % 1;
+      const val = SHAPES[w.kind](w.phase) * amp;
+      const lo = w.kind === 'ecg' ? -.3 : 0, hi = w.kind === 'ecg' ? 1.05 : 1.05;
+      const y = H - pad - ((val - lo) / (hi - lo)) * (H - 2 * pad);
+      if (w.last && w.x > 0) { ctx.moveTo(w.x - 1, w.last); ctx.lineTo(w.x, y); }
+      w.last = y; w.x += 1;
+      if (w.x >= W) { w.x = 0; w.last = null; }
+    }
+    ctx.stroke();
+    ctx.clearRect(w.x + 1, 0, 14 * dpr, H); // erase bar ahead of the sweep
+  }
+
+  const RANGES = [[40, 160, '#3ddc84'], [60, 180, '#ff8a65'], [80, 100, '#3fc9ff']];
+  function drawTrend(m, dt) {
+    const c = m.trend; if (!c) return;
+    fit(c);
+    const ctx = c.getContext('2d'), W = c.width, H = c.height, dpr = W / Math.max(1, c.getBoundingClientRect().width);
+    const h = m.p.history, n = h.length;
+    ctx.clearRect(0, 0, W, H);
+    const left = 10 * dpr, right = W - 10 * dpr, top = 16 * dpr, bottom = H - 8 * dpr;
+    const X = i => n === 1 ? (left + right) / 2 : left + (right - left) * i / (n - 1);
+    ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1;
+    for (let i = 0; i < n; i++) { ctx.beginPath(); ctx.moveTo(X(i), top - 4 * dpr); ctx.lineTo(X(i), bottom); ctx.stroke(); }
+    m.reveal = Math.min(1, m.reveal + dt / 1.4);
+    const limit = mode === 'replay' ? m.replay : (n - 1) * m.reveal;
+    RANGES.forEach(([lo, hi, color], k) => {
+      const Y = v => bottom - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (bottom - top);
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.8 * dpr; ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        if (i > limit + 1e-6) {
+          const t = limit - (i - 1); if (t > 0) { const yA = Y(h[i - 1][k]), yB = Y(h[i][k]); ctx.lineTo(X(i - 1) + (X(i) - X(i - 1)) * t, yA + (yB - yA) * t); }
+          break;
+        }
+        i ? ctx.lineTo(X(i), Y(h[i][k])) : ctx.moveTo(X(i), Y(h[i][k]));
+      }
+      ctx.stroke();
+      for (let i = 0; i < n && i <= limit + 1e-6; i++) { ctx.beginPath(); ctx.arc(X(i), Y(h[i][k]), 2.2 * dpr, 0, 7); ctx.fill(); }
+    });
+    if (mode === 'replay' && n > 1) {
+      const x = left + (right - left) * Math.min(1, m.replay / (n - 1));
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.setLineDash([3 * dpr, 3 * dpr]); ctx.beginPath(); ctx.moveTo(x, top - 6 * dpr); ctx.lineTo(x, bottom); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+
+  function setNum(el, value, isBad) {
+    const b = el.querySelector('b');
+    const text = String(Math.round(value));
+    if (b.textContent !== text) b.textContent = text;
+    el.classList.toggle('bad', isBad);
+  }
+
+  // ---------- controls ----------
+  const speed = document.getElementById('speed'), rlabel = document.getElementById('rlabel');
+  document.getElementById('mode').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    mode = b.dataset.mode;
+    document.querySelectorAll('#mode button').forEach(x => x.classList.toggle('on', x === b));
+    speed.classList.toggle('show', mode === 'replay');
+    monitors.forEach(m => { m.replay = 0; m.hold = 0; });
+  });
+  function visible(p) {
+    if (filter === 'discharged') return p.status === 'discharged';
+    if (p.status === 'discharged') return filter === 'all';
+    if (filter === 'urgent') return p.risk === 'Critical' || p.risk === 'High';
+    if (filter === 'waiting') return p.location.kind === 'waiting';
+    if (filter === 'bed') return p.location.kind === 'bed';
+    return true;
+  }
+  function applyFilter() {
+    let shown = 0;
+    monitors.forEach(m => { const v = visible(m.p); m.card.style.display = v ? '' : 'none'; if (v) shown++; });
+    const active = data.patients.filter(p => p.status !== 'discharged').length;
+    const alarms = data.patients.filter(p => p.status !== 'discharged' && p.risk === 'Critical').length;
+    document.getElementById('count').innerHTML = `<b>${shown}</b> shown · <b>${active}</b> active · <b style="color:${alarms ? '#c0392b' : 'inherit'}">${alarms}</b> critical alarm${alarms === 1 ? '' : 's'}`;
+  }
+  document.getElementById('filter').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    filter = b.dataset.f;
+    document.querySelectorAll('#filter button').forEach(x => x.classList.toggle('on', x === b));
+    applyFilter();
+  });
+  applyFilter();
+
+  // ---------- loop ----------
+  let lastT = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+    let maxN = 0, minPos = Infinity;
+    for (const m of monitors) {
+      if (m.card.style.display === 'none') continue;
+      const n = m.p.history.length;
+      if (mode === 'replay' && n > 1) {
+        if (m.replay >= n - 1) { m.hold += dt; if (m.hold > 2.2) { m.replay = 0; m.hold = 0; } }
+        else m.replay = Math.min(n - 1, m.replay + dt * 0.75);
+        maxN = Math.max(maxN, n); minPos = Math.min(minPos, m.replay);
+      }
+      const vit = current(m);
+      setNum(m.nums.hr, vit.hr, bad.hr(vit.hr));
+      setNum(m.nums.spo2, vit.spo2, bad.spo2(vit.spo2));
+      setNum(m.nums.bp, vit.bp, bad.bp(vit.bp));
+      if (m.p.status !== 'discharged') for (const w of m.waves) drawWave(m, w, dt, vit);
+      drawTrend(m, dt);
+    }
+    if (mode === 'replay') rlabel.textContent = maxN ? 'oldest → latest (loops)' : 'no history recorded';
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

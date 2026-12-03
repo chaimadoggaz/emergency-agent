@@ -1,0 +1,1212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --ink: #1f3346; --muted: #627589; --teal: #0b7a75; --line: #dfe6ec;
+    --surface: #ffffff; --navy: #13293d;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe6ec;
+    font-family: "Source Sans Pro", "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--ink); }
+  #stage { position: relative; width: 100%; height: 100vh; overflow: hidden; border-radius: 14px; background: #dfe6ec; }
+  #gl { position: absolute; inset: 0; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; transition: opacity .25s; }
+  #labels.off { opacity: 0; }
+  .tag { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-size: 10.5px;
+    font-weight: 700; line-height: 1; padding: 3px 6px 3px 5px; border-radius: 6px; background: rgba(255,255,255,.93);
+    color: var(--ink); box-shadow: 0 1px 3px rgba(19,41,61,.22); border-left: 3px solid var(--c); }
+  .tag small { font-weight: 600; color: var(--muted); margin-left: 4px; }
+  .tag.doc { font-size: 9.5px; padding: 2px 5px; color: #34495e; background: rgba(255,255,255,.82); }
+  .tag.res { font-size: 10px; padding: 3px 6px; background: rgba(255,255,255,.9); color: var(--navy);
+    transform: translate(-50%, 0); }
+  .tag.res small { color: var(--c); font-weight: 700; }
+  .tag.oos { background: #c0392b; color: #fff; border-left-color: #7f1d1d; }
+  .tag.oos small { color: #ffe3e0; }
+  .hud { position: absolute; left: 14px; top: 12px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .hud-title { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14px; color: var(--navy);
+    background: rgba(255,255,255,.93); padding: 7px 11px; border-radius: 10px; box-shadow: 0 1px 4px rgba(19,41,61,.14); }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #1f9f73; box-shadow: 0 0 0 3px #dcf2e8;
+    animation: blink 1.6s infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; font-weight: 700; background: rgba(255,255,255,.93); border-radius: 999px; padding: 4px 10px;
+    box-shadow: 0 1px 3px rgba(19,41,61,.12); color: var(--ink); }
+  .chip b { color: var(--teal); margin-right: 3px; }
+  .controls { position: absolute; right: 14px; top: 12px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
+  .controls button { border: 0; border-radius: 9px; background: rgba(255,255,255,.95); color: var(--ink); font: inherit;
+    font-size: 12px; font-weight: 700; padding: 7px 11px; cursor: pointer; box-shadow: 0 1px 4px rgba(19,41,61,.16);
+    transition: background .15s, color .15s; }
+  .controls button:hover { background: #e8f4f3; }
+  .controls button.on { background: var(--teal); color: #fff; }
+  .legend { position: absolute; left: 14px; bottom: 12px; background: rgba(255,255,255,.94); border-radius: 10px;
+    padding: 8px 11px; font-size: 11.5px; box-shadow: 0 1px 4px rgba(19,41,61,.14); display: grid;
+    grid-template-columns: auto auto; gap: 4px 16px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .loading { position: absolute; right: 14px; bottom: 12px; font-size: 12px; color: var(--muted); background: rgba(255,255,255,.9);
+    padding: 5px 10px; border-radius: 8px; transition: opacity .4s; }
+  .tip { position: absolute; min-width: 230px; max-width: 290px; pointer-events: none; background: #fff; border-radius: 12px;
+    box-shadow: 0 8px 28px rgba(19,41,61,.25); padding: 11px 13px; font-size: 12.5px; opacity: 0;
+    transform: translateY(4px); transition: opacity .15s, transform .15s; border-top: 4px solid var(--c, var(--teal)); }
+  .tip.show { opacity: 1; transform: none; }
+  .tip h4 { margin: 0 0 2px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--navy); }
+  .tip .risk { font-size: 11px; color: #fff; background: var(--c); border-radius: 999px; padding: 2px 8px; }
+  .tip .sub { color: var(--muted); margin-bottom: 7px; }
+  .tip .vitals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 6px 0; }
+  .tip .vitals div { background: #f3f6f9; border-radius: 7px; padding: 4px 6px; }
+  .tip .vitals b { display: block; font-size: 14px; color: var(--ink); }
+  .tip .vitals i { font-style: normal; font-size: 10px; color: var(--muted); }
+  .tip .row { margin-top: 4px; color: #34495e; }
+  .tip .bad b { color: #c0392b; }
+  #fallback { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 24px;
+    color: var(--muted); font-size: 14px; background: #eef2f6; }
+  #fallback strong { display: block; color: var(--ink); font-size: 16px; margin-bottom: 6px; }
+  @media (max-width: 640px) { .legend { display: none; } .chips .chip:nth-child(n+4) { display: none; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="gl"></div>
+  <div id="labels"></div>
+  <div class="hud">
+    <div class="hud-title"><span class="live-dot"></span>Emergency department · t = <span id="t"></span></div>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="controls">
+    <button id="btn-replay" title="Play the last movements again">Replay moves</button>
+    <button id="btn-labels" class="on" title="Show or hide name tags">Labels</button>
+    <button id="btn-rotate" title="Slowly orbit the floor">Auto-rotate</button>
+    <button id="btn-reset" title="Back to the default camera">Reset view</button>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="loading" id="loading">Loading 3D view…</div>
+  <div class="tip" id="tip"></div>
+  <div id="fallback"><div><strong>3D view unavailable</strong>It needs WebGL and internet access to load Three.js from cdn.jsdelivr.net. All other views work offline.</div></div>
+</div>
+
+<script type="application/json" id="payload">__PAYLOAD__</script>
+<script>
+  // Shows a message if Three.js cannot be loaded (offline) or WebGL is missing,
+  // with the script error (if any) so problems can be reported.
+  window.addEventListener('error', function (e) {
+    var box = document.getElementById('fallback');
+    var note = document.createElement('small');
+    note.style.cssText = 'display:block;margin-top:8px;color:#9b2c20';
+    note.textContent = 'Error: ' + e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '');
+    box.firstElementChild.appendChild(note);
+  });
+  setTimeout(function () {
+    if (!window.__sceneReady) document.getElementById('fallback').style.display = 'grid';
+  }, 25000);
+</script>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const data = JSON.parse(document.getElementById('payload').textContent);
+
+// ---------- palette ----------
+const RISK = { Critical: '#c0392b', High: '#d9822b', Medium: '#3570b0', Low: '#23805a' };
+const SPECIALTY = { Cardiology: '#d64561', Pulmonology: '#2f9bd6', Neurology: '#8e5cc9',
+  Surgery: '#1f9f73', Orthopedics: '#c98a1f', General: '#6c7f92' };
+const riskColor = r => RISK[r] || RISK.Low;
+const specColor = s => SPECIALTY[s] || '#6c7f92';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- renderer / scene ----------
+const stage = document.getElementById('stage');
+const host = document.getElementById('gl');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (e) {
+  document.getElementById('fallback').style.display = 'grid';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.78;
+host.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdde4ea);
+scene.fog = new THREE.Fog(0xdde4ea, 100, 200);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(36, 1, 0.3, 400);
+const CAMERAS = {
+  overview: { pos: [0, 40, 47], target: [0, 0, -3] },
+  waiting: { pos: [-8, 7.5, 21], target: [-19, 0.6, 9] },
+  er: { pos: [12, 8, 24], target: [18, 0.6, 9] },
+  icu: { pos: [9, 13, 6], target: [18, 0.6, -12] },
+  rooms: { pos: [-6, 16, 8], target: [-18, 0.6, -12] },
+  corridor: { pos: [-22, 9, 8], target: [-28, 0.6, -12] },
+  entrance: { pos: [8, 5, 31], target: [0, 1, 17] },
+};
+const HOME = CAMERAS[data.debug_camera] || CAMERAS.overview;
+const HOME_POS = new THREE.Vector3(...HOME.pos), HOME_TARGET = new THREE.Vector3(...HOME.target);
+camera.position.copy(HOME_POS);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME_TARGET);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxPolarAngle = 1.38;
+controls.minDistance = 4;
+controls.maxDistance = 125;
+controls.autoRotateSpeed = 0.5;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb9b1a5, 0.35));
+const sun = new THREE.DirectionalLight(0xfff3e2, 1.9);
+sun.position.set(-16, 36, 22);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 44, bottom: -44, near: 1, far: 140 });
+sun.shadow.bias = -0.0003;
+sun.shadow.normalBias = 0.02;
+scene.add(sun);
+
+// ---------- materials & textures ----------
+const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.0, ...extra });
+const M = {
+  wall: mat(0xe6e4dc, { roughness: 0.85 }),
+  wallCap: mat(0x4b5661, { roughness: 0.7 }),
+  skirting: mat(0x8d9aa5, { roughness: 0.5 }),
+  white: mat(0xf4f6f7, { roughness: 0.45 }),
+  plastic: mat(0xe7eaed, { roughness: 0.4 }),
+  metal: mat(0xc3cad1, { roughness: 0.28, metalness: 0.85 }),
+  darkMetal: mat(0x5c6670, { roughness: 0.4, metalness: 0.7 }),
+  rubber: mat(0x2b2f33, { roughness: 0.9 }),
+  mattress: mat(0x7fa9b8, { roughness: 0.55 }),
+  sheet: mat(0xf7f8f8, { roughness: 0.9 }),
+  blanket: mat(0xb9d3e3, { roughness: 0.95 }),
+  wood: mat(0xb08a62, { roughness: 0.65 }),
+  seat: mat(0x2c6e8f, { roughness: 0.75 }),
+  screenOff: mat(0x10161b, { roughness: 0.25, metalness: 0.2 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: 0xd7ecee, transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0, depthWrite: false }),
+  frosted: new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, roughness: 0.6, depthWrite: false }),
+  leaf: mat(0x3f7d4a, { roughness: 0.8, flatShading: true }),
+  pot: mat(0x3a3f44, { roughness: 0.6 }),
+  asphalt: mat(0x6c7075, { roughness: 0.95 }),
+  curtain: mat(0xbcd9d6, { roughness: 0.95, side: THREE.DoubleSide }),
+};
+
+function canvasTexture(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+  return t;
+}
+// Seeded random so the speckle pattern is the same on every render.
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function vinyl(base, grout, tiles, speck) {
+  return (ctx, w, h) => {
+    ctx.fillStyle = base; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) {
+      ctx.fillStyle = speck[i % speck.length]; ctx.globalAlpha = 0.35;
+      ctx.fillRect(rnd() * w, rnd() * h, 1.6, 1.6);
+    }
+    ctx.globalAlpha = 1; ctx.strokeStyle = grout; ctx.lineWidth = 2;
+    const s = w / tiles;
+    for (let i = 0; i <= tiles; i++) { ctx.beginPath(); ctx.moveTo(i * s, 0); ctx.lineTo(i * s, h); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i * s); ctx.lineTo(w, i * s); ctx.stroke(); }
+  };
+}
+const floorTex = canvasTexture(512, 512, vinyl('#d8d1c3', '#bfb7a8', 4, ['#b9b09f', '#e9e3d6', '#a79e8d']), [20, 14.2]);
+const corridorTex = canvasTexture(512, 512, vinyl('#c4ccd2', '#aeb7be', 4, ['#a7b0b8', '#dde2e6']), [20, 1.8]);
+const icuTex = canvasTexture(512, 512, vinyl('#cddcdd', '#b5c7c9', 4, ['#b2c4c6', '#e3eded']), [7, 6]);
+
+function sign(lines, { bg = '#0d4f7c', fg = '#ffffff', w = 1024, h = 256, accent = null, icon = null } = {}) {
+  return canvasTexture(w, h, (ctx) => {
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    if (accent) { ctx.fillStyle = accent; ctx.fillRect(0, 0, w * 0.035, h); }
+    ctx.fillStyle = fg; ctx.textBaseline = 'middle';
+    let x = w * 0.08;
+    if (icon) { ctx.font = `bold ${h * 0.62}px "Segoe UI", Arial`; ctx.fillText(icon, x, h / 2 + h * 0.03); x += h * 0.8; }
+    // shrink text until it fits the sign width
+    const fit = (text, size, weight) => {
+      let s = size;
+      do { ctx.font = `${weight} ${s}px "Segoe UI", Arial`; s -= 2; } while (ctx.measureText(text).width > w - x - w * 0.04 && s > 10);
+    };
+    fit(lines[0], h * (lines.length > 1 ? 0.36 : 0.48), 'bold');
+    ctx.fillText(lines[0], x, lines.length > 1 ? h * 0.36 : h / 2);
+    if (lines[1]) { ctx.globalAlpha = 0.85; fit(lines[1], h * 0.2, 'normal'); ctx.fillText(lines[1], x, h * 0.72); }
+  });
+}
+
+// ---------- geometry helpers ----------
+function box(w, h, d, material, x = 0, y = 0, z = 0, parent = scene) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+}
+function cyl(rt, rb, h, material, x = 0, y = 0, z = 0, parent = scene, seg = 20) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), material);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+}
+function plane(w, d, material, x, z, y = 0.01) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
+}
+function panel(w, h, texture, x, y, z, rotY = 0, parent = scene) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.5 }));
+  m.position.set(x, y, z); m.rotation.y = rotY; parent.add(m); return m;
+}
+// Double-sided sign hanging from the (invisible) ceiling on two cables.
+function hangingSign(texture, w, h, x, y, z, rotY = 0) {
+  const g = new THREE.Group();
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.5 }));
+  front.position.z = 0.03; g.add(front);
+  const back = front.clone(); back.rotation.y = Math.PI; back.position.z = -0.03; g.add(back);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, h + 0.06, 0.05), M.darkMetal); frame.castShadow = true; g.add(frame);
+  for (const dx of [-w / 2 + 0.15, w / 2 - 0.15]) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.8, 4), M.darkMetal);
+    c.position.set(dx, h / 2 + 0.4, 0); g.add(c);
+  }
+  g.position.set(x, y, z); g.rotation.y = rotY; scene.add(g); return g;
+}
+function grid(n, x0, x1, z0, z1, maxCols) {
+  const cols = Math.max(1, Math.min(maxCols, n));
+  const rows = Math.max(1, Math.ceil(n / cols));
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const c = i % cols, r = Math.floor(i / cols);
+    out.push(new THREE.Vector3(x0 + (c + 0.5) * (x1 - x0) / cols, 0, z0 + (r + 0.5) * (z1 - z0) / rows));
+  }
+  return { points: out, cellW: (x1 - x0) / cols, cellD: (z1 - z0) / rows, cols, rows };
+}
+const pickables = [];
+function pickable(object, info) { object.traverse(o => { if (o.isMesh) { o.userData.info = info; pickables.push(o); } }); }
+
+// Solid wall with a dark "cut" cap and skirting board, like an architectural cut-away.
+function wall(x0, z0, x1, z1, h = 2.5, t = 0.18, material = M.wall) {
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  const g = new THREE.Group();
+  box(len, h, t, material, 0, h / 2, 0, g);
+  box(len + 0.002, 0.03, t + 0.01, M.wallCap, 0, h + 0.015, 0, g);
+  box(len, 0.1, t + 0.03, M.skirting, 0, 0.05, 0, g);
+  g.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+  g.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+  scene.add(g); return g;
+}
+function glassWall(x0, z0, x1, z1, h = 2.5) {
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  const g = new THREE.Group();
+  const pane = box(len, h, 0.04, M.glass, 0, h / 2, 0, g); pane.castShadow = false;
+  const band = box(len, 0.35, 0.05, M.frosted, 0, 1.35, 0, g); band.castShadow = false;
+  box(len, 0.06, 0.08, M.metal, 0, h, 0, g);
+  box(len, 0.08, 0.08, M.metal, 0, 0.04, 0, g);
+  for (let s = 0; s <= Math.round(len / 1.6); s++) box(0.06, h, 0.08, M.metal, -len / 2 + s * len / Math.round(len / 1.6), h / 2, 0, g);
+  g.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+  g.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+  scene.add(g); return g;
+}
+
+// ---------- site, floor & zones ----------
+const ZONES = {
+  waiting:   { x0: -29, x1: -8.5, z0: 5, z1: 16 },
+  er:        { x0: 6.5, x1: 29,  z0: 5, z1: 16 },
+  icu:       { x0: 6.5, x1: 29,  z0: -23, z1: -2 },
+  rooms:     { x0: -26.4, x1: -5, z0: -23.6, z1: -1.4 },
+  treatment: { x0: -3.5, x1: 4.5, z0: -9, z1: -2.2 },
+  storage:   { x0: -3.5, x1: 4.5, z0: -23, z1: -10 },
+  // west access corridor along the far-left wall: reaches the rear room rows
+  // without going through the front rooms
+  west:      { x0: -29.7, x1: -26.5, z0: -23.7, z1: 0 },
+};
+const BUILDING = { x0: -30, x1: 30, z0: -24, z1: 17 };
+const WEST_X = (ZONES.west.x0 + ZONES.west.x1) / 2;
+const CORRIDOR_Z = 2.2;
+const V = (x, z) => new THREE.Vector3(x, 0, z);
+// outside: asphalt, ambulance bay markings, kerb
+plane(160, 120, M.asphalt, 0, 10, -0.02);
+box(61, 0.16, 42, mat(0xbfc3c4, { roughness: 0.9 }), 0, -0.08, -3.5);
+const lineMat = mat(0xe8c547, { roughness: 0.6 });
+for (const x of [-12, -7, 7, 12]) plane(0.12, 9, lineMat, x, 23.5, -0.005);
+plane(6, 0.12, lineMat, -9.5, 19.2, -0.005); plane(6, 0.12, lineMat, 9.5, 19.2, -0.005);
+plane(5, 2.5, mat(0xd94c3d, { roughness: 0.8 }), 9.5, 26, -0.004);
+// floors
+plane(60, 41, mat(0xffffff, { map: floorTex, roughness: 0.42 }), 0, -3.5, 0.002);
+plane(60, 4.4, mat(0xffffff, { map: corridorTex, roughness: 0.35 }), 0, 2.2, 0.005);
+plane(ZONES.west.x1 - ZONES.west.x0, ZONES.west.z1 - ZONES.west.z0, mat(0xffffff, { map: corridorTex, roughness: 0.35 }),
+  WEST_X, (ZONES.west.z0 + ZONES.west.z1) / 2, 0.005);
+plane(6, 14, mat(0xffffff, { map: corridorTex, roughness: 0.35 }), 0, 10, 0.004);
+plane(ZONES.icu.x1 - ZONES.icu.x0, ZONES.icu.z1 - ZONES.icu.z0, mat(0xffffff, { map: icuTex, roughness: 0.38 }),
+  (ZONES.icu.x0 + ZONES.icu.x1) / 2, (ZONES.icu.z0 + ZONES.icu.z1) / 2, 0.006);
+// wayfinding lines (red = emergency beds, blue = imaging / ICU)
+plane(0.16, 14, mat(0xc0392b), 0.9, 10, 0.008); plane(28, 0.16, mat(0xc0392b), 15, 2.9, 0.008);
+plane(0.16, 14, mat(0x2a6fb0), -0.9, 10, 0.008); plane(WEST_X + 0.9, 0.16, mat(0x2a6fb0), (WEST_X - 0.9) / 2, 1.5, 0.008);
+plane(0.16, 1.5 - ZONES.west.z0 - 0.6, mat(0x2a6fb0), WEST_X, (1.5 + ZONES.west.z0 + 0.6) / 2, 0.008);
+plane(10, 0.16, mat(0x2a6fb0), 6, 1.5, 0.008);
+
+// outer walls: tall at the back, low at the front so the camera can look in
+const B = BUILDING;
+wall(B.x0, B.z0, B.x1, B.z0, 2.8, 0.3);
+wall(B.x0, B.z0, B.x0, B.z1, 2.8, 0.3);
+wall(B.x1, B.z0, B.x1, B.z1, 2.8, 0.3);
+wall(B.x0, B.z1, -3.3, B.z1, 1.0, 0.3);
+wall(3.3, B.z1, B.x1, B.z1, 1.0, 0.3);
+hangingSign(sign(['EXAM & IMAGING', 'Access corridor to all rooms'], { accent: '#90caf9' }), 3.0, 0.55, WEST_X, 2.7, -0.4);
+// entrance canopy with the classic red EMERGENCY sign and sliding doors
+box(9, 0.25, 4.2, M.white, 0, 3.3, 18.6);
+for (const x of [-4.2, 4.2]) cyl(0.12, 0.12, 3.3, M.metal, x, 1.65, 20.4);
+panel(5.2, 0.85, sign(['EMERGENCY'], { bg: '#c62828', w: 1024, h: 170 }), 0, 3.3, 20.72);
+const doorL = box(3.1, 2.4, 0.06, M.glass, -1.55, 1.2, 17); doorL.castShadow = false;
+const doorR = box(3.1, 2.4, 0.06, M.glass, 1.55, 1.2, 17); doorR.castShadow = false;
+box(6.8, 0.25, 0.3, M.darkMetal, 0, 2.55, 17);
+
+// ICU: glass walls with frosted band and a door to the corridor
+const I = ZONES.icu;
+glassWall(I.x0, I.z1, I.x0 + 6, I.z1);
+glassWall(I.x0 + 9, I.z1, I.x1, I.z1);
+glassWall(I.x0, I.z0, I.x0, I.z1);
+panel(3.6, 0.6, sign(['ICU', 'Intensive care unit'], { accent: '#2ea39a' }), I.x0 + 7.5, 2.55, I.z1 + 0.02);
+// storage / staff room walls
+wall(ZONES.storage.x0, ZONES.storage.z1, ZONES.storage.x0 + 3, ZONES.storage.z1, 2.5);
+wall(ZONES.storage.x0 + 5, ZONES.storage.z1, ZONES.storage.x1, ZONES.storage.z1, 2.5);
+wall(ZONES.storage.x0, ZONES.storage.z0, ZONES.storage.x0, ZONES.storage.z1, 2.5);
+wall(ZONES.storage.x1, ZONES.storage.z0, ZONES.storage.x1, ZONES.storage.z1, 2.5);
+panel(3.0, 0.5, sign(['STAFF ONLY', 'Equipment store'], { bg: '#37474f' }), ZONES.storage.x0 + 4, 2.25, ZONES.storage.z1 + 0.1);
+
+// ---------- live ECG screen texture (shared by all bedside monitors) ----------
+const ecgCanvas = document.createElement('canvas'); ecgCanvas.width = 256; ecgCanvas.height = 160;
+const ecgCtx = ecgCanvas.getContext('2d');
+ecgCtx.fillStyle = '#05090c'; ecgCtx.fillRect(0, 0, 256, 160);
+const ecgTex = new THREE.CanvasTexture(ecgCanvas); ecgTex.colorSpace = THREE.SRGBColorSpace;
+const screenMat = new THREE.MeshBasicMaterial({ map: ecgTex, toneMapped: false });
+const ecgState = { x: 0, phase: 0, last: [null, null] };
+const gauss = (x, c, w, a) => a * Math.exp(-((x - c) ** 2) / (2 * w * w));
+function updateEcg(dt) {
+  const steps = Math.round(dt * 110);
+  for (let s = 0; s < steps; s++) {
+    ecgState.phase = (ecgState.phase + 1.3 / 110) % 1;
+    const f = ecgState.phase;
+    const ecg = gauss(f, .16, .025, .12) + gauss(f, .37, .011, 1) + gauss(f, .40, .010, -.28) + gauss(f, .62, .045, .3);
+    const pl = gauss(f, .3, .08, 1) + gauss(f, .52, .06, .35);
+    const ys = [70 - ecg * 52, 140 - pl * 38];
+    ecgCtx.fillStyle = '#05090c'; ecgCtx.fillRect(ecgState.x, 0, 10, 160);
+    ['#3ddc84', '#3fc9ff'].forEach((c, k) => {
+      if (ecgState.last[k] !== null && ecgState.x > 0) {
+        ecgCtx.strokeStyle = c; ecgCtx.lineWidth = 2.2; ecgCtx.beginPath();
+        ecgCtx.moveTo(ecgState.x - 1, ecgState.last[k]); ecgCtx.lineTo(ecgState.x, ys[k]); ecgCtx.stroke();
+      }
+      ecgState.last[k] = ys[k];
+    });
+    ecgState.x++;
+    if (ecgState.x > 200) { ecgState.x = 0; ecgState.last = [null, null]; }
+  }
+  ecgCtx.fillStyle = '#05090c'; ecgCtx.fillRect(204, 0, 52, 160);
+  ecgCtx.font = 'bold 30px Arial'; ecgCtx.fillStyle = '#3ddc84'; ecgCtx.fillText('78', 208, 52);
+  ecgCtx.fillStyle = '#3fc9ff'; ecgCtx.fillText('97', 208, 128);
+  ecgTex.needsUpdate = true;
+}
+
+// ---------- furniture ----------
+function wheel(parent, x, z) {
+  const w = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 14), M.rubber);
+  w.rotation.z = Math.PI / 2; w.position.set(x, 0.07, z); w.castShadow = true; parent.add(w);
+}
+function makeMonitor(parent, x, y, z, scale = 1) {
+  const g = new THREE.Group();
+  box(0.5 * scale, 0.36 * scale, 0.07, M.plastic, 0, 0, 0, g);
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(0.44 * scale, 0.28 * scale), screenMat);
+  s.position.set(0, 0, 0.037); g.add(s);
+  g.position.set(x, y, z); parent.add(g); return g;
+}
+function makeBed(type, occupied, outOfService) {
+  const g = new THREE.Group();
+  // chassis, wheels, lift columns
+  box(0.92, 0.1, 1.9, M.darkMetal, 0, 0.2, 0, g);
+  for (const [x, z] of [[-.4, -.85], [.4, -.85], [-.4, .85], [.4, .85]]) wheel(g, x, z);
+  box(0.12, 0.25, 0.12, M.metal, 0, 0.36, -0.5, g); box(0.12, 0.25, 0.12, M.metal, 0, 0.36, 0.5, g);
+  box(0.98, 0.08, 2.05, M.white, 0, 0.5, 0, g);
+  // mattress: flat foot section + raised back rest
+  box(0.9, 0.13, 1.25, M.mattress, 0, 0.6, 0.38, g);
+  const back = box(0.9, 0.13, 0.78, M.mattress, 0, 0.7, -0.6, g); back.rotation.x = 0.32;
+  if (!outOfService) {
+    box(0.92, 0.02, 1.27, M.sheet, 0, 0.675, 0.38, g);
+    const pillow = box(0.62, 0.11, 0.36, M.sheet, 0, 0.86, -0.78, g); pillow.rotation.x = 0.32;
+  }
+  if (occupied) box(0.96, 0.09, 1.05, M.blanket, 0, 0.83, 0.48, g);
+  // head and foot boards
+  box(1.0, 0.62, 0.06, M.white, 0, 0.82, -1.04, g);
+  box(1.0, 0.42, 0.06, M.white, 0, 0.72, 1.04, g);
+  box(0.9, 0.05, 0.07, M.darkMetal, 0, 0.95, 1.05, g);
+  // side rails on the head half
+  for (const x of [-0.5, 0.5]) for (const y of [0.78, 0.9]) box(0.03, 0.035, 0.8, M.metal, x, y, -0.45, g);
+  for (const x of [-0.5, 0.5]) for (const z of [-0.8, -0.1]) box(0.03, 0.2, 0.03, M.metal, x, 0.8, z, g);
+  // IV pole with a fluid bag
+  cyl(0.015, 0.015, 1.65, M.metal, -0.56, 1.3, -1.02, g, 8);
+  box(0.3, 0.015, 0.015, M.metal, -0.56, 2.1, -1.02, g);
+  const bag = box(0.13, 0.22, 0.04, new THREE.MeshPhysicalMaterial({ color: 0xe8f4ff, transparent: true, opacity: 0.6, roughness: 0.2 }), -0.46, 1.95, -1.02, g);
+  bag.castShadow = false;
+  if (type === 'ICU') {
+    // ventilator cart and a larger monitor on an arm
+    box(0.45, 0.85, 0.45, M.plastic, 0.82, 0.45, -0.7, g);
+    box(0.36, 0.26, 0.05, M.screenOff, 0.82, 1.0, -0.55, g);
+    for (const [x, z] of [[.66, -.86], [.98, -.86], [.66, -.54], [.98, -.54]]) wheel(g, x, z);
+    cyl(0.03, 0.03, 1.6, M.metal, 0.62, 0.8, -1.05, g, 8);
+    makeMonitor(g, 0.62, 1.75, -0.98, 1.25);
+  } else {
+    cyl(0.025, 0.025, 1.3, M.metal, 0.6, 0.65, -1.05, g, 8);
+    makeMonitor(g, 0.6, 1.45, -0.98, 0.95);
+  }
+  if (outOfService) {
+    // greyed-out stripped bed, a big red X over it and a hazard cone
+    g.traverse(o => { if (o.isMesh && o.material !== screenMat) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.62); } });
+    const xMat = mat(0xd32f2f, { emissive: 0x7a1010, emissiveIntensity: 0.5 });
+    for (const r of [0.62, -0.62]) {
+      const bar = box(0.16, 0.06, 2.3, xMat, 0, 1.0, 0, g); bar.rotation.y = r;
+    }
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.5, 20), mat(0xf26c1d));
+    cone.position.set(0.7, 0.25, 0.85); cone.castShadow = true; g.add(cone);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.1, 0.08, 20), mat(0xffffff)); band.position.set(0.7, 0.3, 0.85); g.add(band);
+    box(0.36, 0.03, 0.36, mat(0xf26c1d), 0.7, 0.015, 0.85, g);
+  }
+  return g;
+}
+function headwall(x, z, width, label, accent) {
+  // medical gas / power rail behind each bed + bay number plate
+  box(width, 1.0, 0.12, mat(0xe3e8ec, { roughness: 0.5 }), x, 1.25, z);
+  box(width, 0.06, 0.14, M.metal, x, 1.78, z);
+  [['#2e7d32', -0.45], ['#1565c0', -0.3], ['#f5f5f5', -0.15], ['#fbc02d', 0.15]].forEach(([c, dx]) => {
+    const o = cyl(0.04, 0.04, 0.05, mat(c), x + dx, 1.45, z + 0.08, scene, 12); o.rotation.x = Math.PI / 2;
+  });
+  panel(0.7, 0.24, sign([label], { bg: '#ffffff', fg: '#13293d', w: 512, h: 176, accent }), x, 2.0, z + 0.07);
+}
+function curtain(x, z, length, along = 'z') {
+  const geo = new THREE.PlaneGeometry(length, 1.85, 48, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 11) * 0.05);
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, M.curtain);
+  m.position.set(x, 1.12, z); m.rotation.y = along === 'z' ? Math.PI / 2 : 0; m.castShadow = true; scene.add(m);
+  const rail = box(along === 'z' ? 0.04 : length, 0.04, along === 'z' ? length : 0.04, M.metal, x, 2.08, z);
+  rail.castShadow = false;
+}
+
+// ---------- resources layout ----------
+const slots = {};
+const holderOf = id => data.patients.find(x => x.id === id);
+// Name labels for beds and rooms, created once the label layer exists.
+const resourceTags = [];
+function resourceLabel(id, kindText, holder, inService, pos) {
+  const state = holder ? esc(holder.id) : inService ? 'Free' : 'Out of service';
+  const color = holder ? riskColor(holder.risk) : inService ? '#1f9f73' : '#c0392b';
+  const cls = 'tag res' + (!holder && !inService ? ' oos' : '');
+  resourceTags.push([`${esc(id)}<small>${esc(kindText)} · ${state}</small>`, cls, color, () => pos]);
+}
+function placeBeds(beds, zone, maxCols, type) {
+  const g = grid(beds.length, zone.x0 + 0.8, zone.x1 - 0.8, zone.z0 + 1.8, zone.z1 - 0.6, maxCols);
+  beds.forEach((b, i) => {
+    const p = g.points[i];
+    const holder = b.holder && holderOf(b.holder);
+    const outOfService = !b.available && !holder;
+    const bed = makeBed(type, !!holder, outOfService);
+    bed.position.copy(p);
+    scene.add(bed);
+    headwall(p.x, p.z - 1.3, Math.min(g.cellW - 0.3, 2.4), b.id, holder ? riskColor(holder.risk) : outOfService ? '#9aa5ae' : '#1f9f73');
+    if (type === 'ER' && (i % g.cols) !== g.cols - 1) curtain(p.x + g.cellW / 2, p.z - 0.1, 2.5, 'z');
+    slots[b.id] = { pos: p.clone(), kind: 'bed' };
+    const state = holder ? `occupied by ${holder.id}` : b.available ? 'free' : 'out of service';
+    resourceLabel(b.id, `${b.kind} bed`, holder, b.available, new THREE.Vector3(p.x, 0.15, p.z + 1.35));
+    pickable(bed, { type: 'resource', title: b.id, sub: `${b.kind} bed · ${state}`, color: holder ? riskColor(holder.risk) : b.available ? '#1f9f73' : '#9aa5ae' });
+  });
+}
+placeBeds(data.beds.filter(b => b.kind === 'ER'), ZONES.er, 6, 'ER');
+const icuBeds = data.beds.filter(b => b.kind !== 'ER');
+// ICU beds line up against the back wall, one row per 5 beds
+placeBeds(icuBeds, { ...ZONES.icu, z1: ZONES.icu.z0 + 2.4 + 3.6 * Math.max(1, Math.ceil(icuBeds.length / 5)) }, 5, 'ICU');
+hangingSign(sign(['EMERGENCY', 'Treatment bays 1–' + data.beds.filter(b => b.kind === 'ER').length], { bg: '#b71c1c', accent: '#ffcdd2' }),
+  4.0, 0.62, (ZONES.er.x0 + ZONES.er.x1) / 2, 2.7, ZONES.er.z0 + 0.4);
+
+// Rooms are laid out in rows. The front row opens onto the main corridor; every
+// row behind it opens onto its own hallway, which joins the west corridor, so a
+// rear room is reached without walking through the rooms in front of it.
+const roomRoutes = [];   // { rect, path: points from inside the room out to the main corridor }
+(function placeRooms() {
+  const Z = ZONES.rooms;
+  const n = data.rooms.length;
+  const cols = Math.max(1, Math.min(3, n));
+  const rows = Math.max(1, Math.ceil(n / cols));
+  const HALL = 2.2;
+  const cellW = (Z.x1 - Z.x0) / cols;
+  const D = Math.min(8, ((Z.z1 - Z.z0) - HALL * (rows - 1)) / rows);
+  for (let row = 1; row < rows; row++) {
+    // hallway in front of this row: floor, wayfinding line, closed east end, sign at the corridor
+    const hz1 = Z.z1 - row * (D + HALL) + HALL, hz0 = hz1 - HALL, hz = (hz0 + hz1) / 2;
+    plane(Z.x1 - ZONES.west.x1, HALL, mat(0xffffff, { map: corridorTex, roughness: 0.35 }), (Z.x1 + ZONES.west.x1) / 2, hz, 0.005);
+    plane(Z.x1 - WEST_X - 0.6, 0.16, mat(0x2a6fb0), (Z.x1 + WEST_X) / 2 - 0.3, hz, 0.008);
+    wall(Z.x1, hz0, Z.x1, hz1);
+    panel(1.6, 0.36, sign([`ROOMS · ROW ${row + 1}`, '→'], { bg: '#0d4f7c', w: 768, h: 170 }), ZONES.west.x0 + 0.12, 2.1, hz, Math.PI / 2);
+  }
+  data.rooms.forEach((r, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    const z1 = Z.z1 - row * (D + HALL), z0 = z1 - D;
+    const p = new THREE.Vector3(Z.x0 + (col + 0.5) * cellW, 0, (z0 + z1) / 2);
+    const w = cellW - 0.3, d = D;
+    const x0 = p.x - w / 2, x1 = p.x + w / 2;
+    const doorX = p.x + 0.15;
+    const path = row === 0
+      ? [V(doorX, z1 + 0.6), V(doorX, CORRIDOR_Z)]
+      : [V(doorX, z1 + HALL / 2), V(WEST_X, z1 + HALL / 2), V(WEST_X, CORRIDOR_Z)];
+    roomRoutes.push({ rect: { x0, x1, z0, z1 }, path });
+    const holder = r.holder && holderOf(r.holder);
+    plane(w, d, mat(r.kind === 'Radiology' ? 0xe4e0ee : 0xe3ecef, { roughness: 0.4 }), p.x, p.z, 0.007);
+    wall(x0, z0, x1, z0); wall(x0, z0, x0, z1); wall(x1, z0, x1, z1);
+    wall(x0, z1, p.x - 0.6, z1); wall(p.x + 0.9, z1, x1, z1);
+    if (r.kind === 'Radiology') {
+      // CT scanner: gantry ring + couch
+      const gantry = new THREE.Group();
+      const shell = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.36, 24, 48), M.white); shell.castShadow = true; gantry.add(shell);
+      const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.62, 40, 1, true), mat(0xcfd6dc, { side: THREE.DoubleSide })); bore.rotation.x = Math.PI / 2; gantry.add(bore);
+      box(1.7, 0.5, 0.7, M.white, 0, -0.95, 0, gantry);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.03, 8, 48), mat(0x2a6fb0)); ring.position.z = 0.36; gantry.add(ring);
+      gantry.position.set(p.x, 1.2, p.z - d / 4); scene.add(gantry);
+      box(0.55, 0.55, 1.2, M.white, p.x, 0.28, p.z - d / 4 + 1.0);
+      box(0.5, 0.08, 2.1, M.mattress, p.x, 0.6, p.z - d / 4 + 0.75);
+      panel(1.8, 0.42, sign(['☢ RADIOLOGY', r.id], { bg: '#f9a825', fg: '#1a1a1a', w: 768, h: 180 }), p.x + 0.15, 2.1, z1 + 0.1);
+    } else {
+      // exam couch with paper roll, cabinet + sink, stool, wall monitor
+      const cx = p.x - w / 4;
+      box(0.7, 0.55, 1.8, M.white, cx, 0.3, p.z - 0.2);
+      box(0.72, 0.12, 1.85, M.seat, cx, 0.63, p.z - 0.2);
+      box(0.6, 0.01, 1.85, M.sheet, cx, 0.695, p.z - 0.2);
+      box(1.6, 0.9, 0.55, M.wood, p.x + w / 4 - 0.1, 0.45, z0 + 0.35);
+      box(1.64, 0.04, 0.58, mat(0xdfe3e6, { roughness: 0.3 }), p.x + w / 4 - 0.1, 0.92, z0 + 0.35);
+      cyl(0.17, 0.13, 0.08, M.metal, p.x + w / 4 + 0.3, 0.92, z0 + 0.35);
+      box(1.6, 0.6, 0.35, M.wood, p.x + w / 4 - 0.1, 1.9, z0 + 0.27);
+      cyl(0.2, 0.2, 0.06, M.seat, cx + 0.8, 0.55, p.z + 0.5); cyl(0.03, 0.03, 0.5, M.metal, cx + 0.8, 0.27, p.z + 0.5);
+      panel(1.5, 0.38, sign(['EXAM ROOM', r.id], { bg: '#0d4f7c', w: 768, h: 190 }), p.x + 0.15, 2.1, z1 + 0.1);
+    }
+    const free = !holder && r.available;
+    const lampColor = holder ? riskColor(holder.risk) : r.available ? '#1f9f73' : '#c0392b';
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), new THREE.MeshBasicMaterial({ color: lampColor }));
+    lamp.position.set(p.x + 1.1, 2.15, z1 + 0.12); scene.add(lamp);
+    slots[r.id] = { pos: new THREE.Vector3(doorX, 0, p.z + d / 5), kind: 'room' };
+    const state = holder ? `in use by ${holder.id}` : free ? 'free' : 'out of service';
+    resourceLabel(r.id, r.kind === 'Radiology' ? 'Radiology' : 'Exam room', holder, r.available || !!holder,
+      new THREE.Vector3(p.x, 2.75, z1));
+    const hit = box(w, 0.05, d, new THREE.MeshBasicMaterial({ visible: false }), p.x, 0.05, p.z);
+    hit.castShadow = false;
+    pickable(hit, { type: 'resource', title: r.id, sub: `${r.kind} room · ${state}`, color: lampColor });
+  });
+})();
+
+// waiting area: beam seating facing a TV wall, plants, water cooler
+const waitingPatients = data.patients.filter(p => p.location.kind === 'waiting')
+  .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.id.localeCompare(b.id));
+const seats = [];
+(function placeWaiting() {
+  const W = ZONES.waiting;
+  const columns = [-25.2, -22.2, -19.2, -16.2, -13.2, -10.2];
+  const beams = [[6.9, 9.9], [11.4, 14.4]];
+  for (const x of columns) for (const [za, zb] of beams) {
+    box(0.08, 0.08, zb - za + 0.6, M.darkMetal, x + 0.05, 0.32, (za + zb) / 2);
+    for (const z of [za, zb]) { box(0.06, 0.32, 0.06, M.darkMetal, x + 0.05, 0.16, z); box(0.55, 0.03, 0.06, M.darkMetal, x + 0.05, 0.02, z); }
+    for (let k = 0; k < 4; k++) {
+      const z = za + k * (zb - za) / 3;
+      box(0.5, 0.07, 0.52, M.seat, x, 0.44, z);
+      const back = box(0.06, 0.5, 0.5, M.seat, x + 0.27, 0.72, z); back.rotation.z = -0.1;
+      if (k === 0 || k === 3) box(0.42, 0.04, 0.05, M.darkMetal, x, 0.64, z + (k === 0 ? -0.29 : 0.29));
+      seats.push(new THREE.Vector3(x, 0, z));
+    }
+  }
+  // TV and info screen on the outer wall
+  box(0.08, 0.95, 1.65, M.rubber, W.x0 - 0.75, 1.75, 10.6);
+  panel(1.55, 0.86, sign(['Waiting time', 'Patients are seen by clinical priority'], { bg: '#0d4f7c', w: 768, h: 430 }), W.x0 - 0.7, 1.75, 10.6, Math.PI / 2);
+  hangingSign(sign(['WAITING AREA', 'Please take a seat'], { accent: '#90caf9' }), 3.6, 0.6, (W.x0 + W.x1) / 2, 2.7, W.z0 + 0.4);
+  // plants
+  for (const [x, z] of [[W.x0 + 0.7, 5.8], [W.x0 + 0.7, 15.3], [-8.9, 15.3]]) {
+    cyl(0.26, 0.2, 0.5, M.pot, x, 0.25, z);
+    const leaves = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), M.leaf);
+    leaves.position.set(x, 1.0, z); leaves.scale.set(1, 1.4, 1); leaves.castShadow = true; scene.add(leaves);
+  }
+  // water cooler
+  box(0.35, 1.0, 0.35, M.white, -8.9, 0.5, 6.0);
+  cyl(0.15, 0.15, 0.4, new THREE.MeshPhysicalMaterial({ color: 0x9fd3f3, transparent: true, opacity: 0.6, roughness: 0.1 }), -8.9, 1.2, 6.0);
+})();
+
+// triage / reception desk with computers and office chairs
+(function placeDesk() {
+  // Patients arrive from the entrance (south), so the raised counter faces south
+  // and staff work on the north side.
+  const desk = box(6.6, 0.75, 1.0, M.wood, 0, 0.375, 9.8);
+  box(6.7, 0.05, 1.05, mat(0xe9ecee, { roughness: 0.35 }), 0, 0.77, 9.8);
+  box(6.7, 1.12, 0.12, M.white, 0, 0.56, 10.4);
+  box(6.8, 0.05, 0.35, mat(0xe9ecee, { roughness: 0.35 }), 0, 1.13, 10.45);
+  box(6.7, 0.18, 0.13, mat(0x0b7a75), 0, 0.85, 10.47);
+  for (const x of [-2.2, 0, 2.2]) {
+    box(0.55, 0.34, 0.03, M.rubber, x, 1.05, 9.95);
+    box(0.5, 0.3, 0.01, mat(0x1e4f73, { emissive: 0x0d2a40, emissiveIntensity: 0.6 }), x, 1.05, 9.93).rotation.y = Math.PI;
+    cyl(0.03, 0.03, 0.2, M.darkMetal, x, 0.87, 9.97);
+    cyl(0.25, 0.25, 0.07, M.rubber, x, 0.5, 8.95); cyl(0.03, 0.03, 0.4, M.darkMetal, x, 0.25, 8.95);
+    box(0.45, 0.4, 0.06, M.rubber, x, 0.78, 8.7);
+  }
+  hangingSign(sign(['TRIAGE', 'Reception & assessment'], { accent: '#26a69a' }), 3.4, 0.55, 0, 2.6, 9.8);
+  pickable(desk, { type: 'resource', title: 'Triage desk', sub: `${data.nurses.length} nurse(s) on the floor`, color: '#0b7a75' });
+})();
+
+// equipment store: realistic shapes per equipment type
+(function placeEquipment() {
+  const Z = ZONES.storage;
+  const g = grid(data.equipment.length, Z.x0 + 0.4, Z.x1 - 0.4, Z.z0 + 1.7, Z.z1 - 0.4, 5);
+  box(7.4, 1.8, 0.45, M.metal, (Z.x0 + Z.x1) / 2, 0.9, Z.z0 + 0.35);
+  for (let k = 0; k < 4; k++) box(7.4, 0.03, 0.45, M.darkMetal, (Z.x0 + Z.x1) / 2, 0.3 + k * 0.48, Z.z0 + 0.35);
+  for (let k = 0; k < 18; k++) box(0.35, 0.25, 0.3, mat([0xd7ccc8, 0xbbdefb, 0xc8e6c9][k % 3]), Z.x0 + 0.5 + (k % 9) * 0.78, 0.46 + Math.floor(k / 9) * 0.96, Z.z0 + 0.35);
+  data.equipment.forEach((e, i) => {
+    const p = g.points[i];
+    const it = new THREE.Group();
+    const t = e.kind.toLowerCase();
+    if (t.includes('oxygen')) {
+      for (const dx of [-0.15, 0.15]) { cyl(0.11, 0.11, 1.1, mat(0x2e7d32, { roughness: 0.4, metalness: 0.3 }), dx, 0.55, 0, it); cyl(0.04, 0.04, 0.12, M.metal, dx, 1.16, 0, it); }
+    } else if (t.includes('defib')) {
+      box(0.6, 0.9, 0.45, mat(0xc62828), 0, 0.45, 0, it); box(0.42, 0.3, 0.3, mat(0xfbc02d), 0, 1.05, 0, it);
+    } else if (t.includes('vent')) {
+      box(0.5, 1.0, 0.5, M.plastic, 0, 0.5, 0, it); box(0.4, 0.3, 0.05, M.screenOff, 0, 1.15, 0.1, it);
+    } else {
+      box(0.55, 0.75, 0.45, M.plastic, 0, 0.375, 0, it); cyl(0.025, 0.025, 0.5, M.metal, 0, 1.0, 0, it, 8);
+      box(0.45, 0.32, 0.05, M.screenOff, 0, 1.3, 0.02, it);
+    }
+    for (const [x, z] of [[-.22, -.18], [.22, -.18], [-.22, .18], [.22, .18]]) wheel(it, x, z);
+    it.position.copy(p); scene.add(it);
+    if (!e.available) it.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); } });
+    pickable(it, { type: 'resource', title: e.id, sub: `${e.kind} · ${e.available ? 'available' : 'in use / unavailable'}`, color: e.available ? '#1f9f73' : '#9aa5ae' });
+  });
+})();
+
+// treatment area: trolleys and chairs
+const treatPoints = grid(Math.max(4, data.patients.length), ZONES.treatment.x0 + 0.6, ZONES.treatment.x1 - 0.6, ZONES.treatment.z0 + 1.6, ZONES.treatment.z1 - 0.4, 4).points;
+panel(3.0, 0.5, sign(['TREATMENT', 'Minor procedures'], { accent: '#ffb74d' }), (ZONES.treatment.x0 + ZONES.treatment.x1) / 2, 2.3, ZONES.treatment.z0 + 0.12);
+box(8, 2.3, 0.12, M.wall, (ZONES.treatment.x0 + ZONES.treatment.x1) / 2, 1.15, ZONES.treatment.z0);
+
+// ambulance at the bay
+(function ambulance() {
+  const a = new THREE.Group();
+  box(2.2, 2.3, 4.0, M.white, 0, 1.55, -0.6, a);
+  box(2.1, 1.5, 1.6, M.white, 0, 1.15, 2.1, a);
+  box(1.9, 0.6, 0.05, mat(0x22313b, { roughness: 0.1, metalness: 0.4 }), 0, 1.55, 2.91, a);
+  box(2.22, 0.28, 5.62, mat(0xd32f2f), 0, 1.25, 0.2, a);
+  box(2.22, 0.12, 5.62, mat(0xfbc02d), 0, 1.0, 0.2, a);
+  const lb = box(1.3, 0.14, 0.3, mat(0x1e88e5, { emissive: 0x1e88e5, emissiveIntensity: 0.8 }), 0, 2.78, 0.9, a);
+  for (const [x, z] of [[-1, -1.8], [1, -1.8], [-1, 1.9], [1, 1.9]]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 20), M.rubber); w.rotation.z = Math.PI / 2; w.position.set(x, 0.42, z); w.castShadow = true; a.add(w);
+  }
+  const cross = sign(['+'], { bg: '#ffffff', fg: '#d32f2f', w: 256, h: 256 });
+  panel(0.9, 0.9, cross, 1.11, 2.0, -0.8, Math.PI / 2, a);
+  a.position.set(9.5, 0, 24.5); a.rotation.y = Math.PI; scene.add(a);
+  a.userData.lightbar = lb;
+  window.__ambulance = a;
+})();
+
+// ---------- people ----------
+const ENTRANCE = new THREE.Vector3(0, 0, 18.5);
+// Procedural people: jointed bodies (shoulders, elbows, hips, knees) so they can
+// stand, walk, sit and lie convincingly. Each person gets a stable look from their ID.
+const SKIN = [0xf2cba8, 0xe3b08a, 0xc98e62, 0x9a6540, 0x6e4529, 0xf6d7bd];
+const HAIR = [0x2a1c13, 0x4b3021, 0x7a5532, 0x151515, 0xb89b6c, 0x8c8c8c, 0x5a3a24];
+const OUTFIT = {
+  patient: { top: 0xa9c9dc, sleeve: 'short', legs: 'skin', shoes: 0xd9dde0, pattern: 0x8fb4cb },
+  doctor:  { top: 0xf7f8f9, sleeve: 'long', legs: 0x34404c, shoes: 0x2b2f33, coat: true, shirt: 0x7c9cc2 },
+  nurse:   { top: 0x2f8f8a, sleeve: 'short', legs: 0x2f8f8a, shoes: 0xf2f2f2 },
+  off:     { top: 0xc4ccd2, sleeve: 'long', legs: 0xaab3ba, shoes: 0x8e979e, ghost: true },
+};
+const matCache = {};
+function personMat(color, ghost = false, rough = 0.72) {
+  const key = color + (ghost ? 'g' : '') + rough;
+  if (!matCache[key]) {
+    matCache[key] = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0,
+      transparent: ghost, opacity: ghost ? 0.4 : 1 });
+  }
+  return matCache[key];
+}
+function hashId(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return Math.abs(h); }
+function part(geo, material, parent, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, material); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+}
+const capsule = (r, len) => new THREE.CapsuleGeometry(r, len, 5, 12);
+
+function makePerson(role, id = '') {
+  const o = OUTFIT[role] || OUTFIT.patient;
+  const h = hashId(id || role + Math.random());
+  const ghost = !!o.ghost;
+  const skin = personMat(SKIN[h % SKIN.length], ghost, 0.6);
+  const hair = personMat(HAIR[(h >> 4) % HAIR.length], ghost, 0.85);
+  const top = personMat(o.top, ghost);
+  const legsMat = o.legs === 'skin' ? skin : personMat(o.legs, ghost);
+  const shoes = personMat(o.shoes, ghost, 0.5);
+  const build = 0.92 + ((h >> 8) % 17) / 100;      // body width variety
+  const tall = 0.95 + ((h >> 12) % 9) / 100;       // height variety
+  const longHair = ((h >> 16) % 3) === 0;
+
+  const g = new THREE.Group();
+  const body = new THREE.Group(); body.scale.setScalar(tall); g.add(body);
+  const pelvis = new THREE.Group(); pelvis.position.y = 0.92; body.add(pelvis);
+  part(new THREE.SphereGeometry(0.15, 14, 10), role === 'patient' ? top : legsMat, pelvis, 0, 0.02, 0).scale.set(1.05 * build, 0.75, 0.8);
+
+  // torso
+  const chest = new THREE.Group(); pelvis.add(chest);
+  const torso = part(capsule(0.16, 0.3), o.coat ? personMat(o.shirt, ghost) : top, chest, 0, 0.3, 0);
+  torso.scale.set(1.12 * build, 1, 0.72);
+  if (o.coat) {
+    // open white coat over a blue shirt, with coat tails down to the knees
+    const coat = part(capsule(0.168, 0.3), top, chest, 0, 0.3, -0.012); coat.scale.set(1.16 * build, 1.02, 0.74);
+    const lapel = part(new THREE.BoxGeometry(0.07, 0.36, 0.02), personMat(o.shirt, ghost), chest, 0, 0.34, 0.118);
+    lapel.scale.x = build;
+    const tail = part(new THREE.CylinderGeometry(0.19 * build, 0.235 * build, 0.5, 18, 1, true), personMat(o.top, ghost, 0.72), pelvis, 0, -0.2, -0.005);
+    tail.material = tail.material.clone(); tail.material.side = THREE.DoubleSide;
+    tail.scale.z = 0.78;
+    // stethoscope
+    const steth = part(new THREE.TorusGeometry(0.1, 0.011, 6, 20, Math.PI * 1.25), personMat(0x26303a, ghost, 0.4), chest, 0, 0.5, 0.06);
+    steth.rotation.set(Math.PI / 2 + 0.35, 0, Math.PI * 0.62);
+    part(new THREE.CylinderGeometry(0.022, 0.022, 0.012, 12), personMat(0xb0b7be, ghost, 0.3), chest, 0.05, 0.36, 0.125).rotation.x = Math.PI / 2;
+    part(new THREE.BoxGeometry(0.06, 0.08, 0.01), personMat(0x2a6fb0, ghost), chest, -0.1, 0.45, 0.122); // ID badge
+  }
+  if (role === 'patient') {
+    // hospital gown: loose, knee length, with a fine print
+    const gown = part(new THREE.CylinderGeometry(0.19 * build, 0.24 * build, 0.5, 18, 1, true), top, pelvis, 0, -0.2, 0);
+    gown.material = personMat(o.top, ghost); gown.scale.z = 0.8;
+    const ties = part(new THREE.BoxGeometry(0.02, 0.5, 0.01), personMat(o.pattern, ghost), chest, 0, 0.3, -0.118);
+    ties.scale.x = build;
+    g.userData.gown = gown;
+  }
+  if (role === 'nurse') part(new THREE.BoxGeometry(0.06, 0.08, 0.01), personMat(0xffffff, ghost), chest, -0.1, 0.45, 0.118);
+
+  // neck & head
+  part(new THREE.CylinderGeometry(0.048, 0.055, 0.1, 10), skin, chest, 0, 0.6, 0);
+  const head = new THREE.Group(); head.position.y = 0.73; chest.add(head);
+  part(new THREE.SphereGeometry(0.105, 20, 16), skin, head).scale.set(0.92, 1.12, 1.0);
+  part(new THREE.SphereGeometry(0.02, 8, 6), skin, head, 0, -0.005, 0.1);                     // nose
+  for (const x of [-0.037, 0.037]) {
+    part(new THREE.SphereGeometry(0.011, 8, 6), personMat(0x1d1d1d, ghost, 0.3), head, x, 0.02, 0.092);
+    part(new THREE.SphereGeometry(0.02, 8, 6), skin, head, x * 2.7, 0.0, 0);                    // ears
+  }
+  const cap = part(new THREE.SphereGeometry(0.113, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, head, 0, 0.018, -0.008);
+  cap.scale.set(0.95, 1.12, 1.04);
+  if (longHair) part(new THREE.BoxGeometry(0.2, 0.2, 0.06), hair, head, 0, -0.06, -0.075);
+  if (role === 'nurse' || role === 'doctor' && (h % 4 === 0)) {
+    const sc = part(new THREE.SphereGeometry(0.116, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), personMat(role === 'nurse' ? 0x2f8f8a : 0x2a6fb0, ghost), head, 0, 0.022, -0.006);
+    sc.scale.set(0.96, 1.1, 1.05);
+  }
+
+  // arms: shoulder -> upper arm -> elbow -> forearm -> hand
+  const arms = [], elbows = [];
+  for (const side of [-1, 1]) {
+    const shoulder = new THREE.Group(); shoulder.position.set(side * 0.205 * build, 0.5, 0); chest.add(shoulder);
+    part(new THREE.SphereGeometry(0.062, 12, 10), o.sleeve === 'long' || o.coat ? top : top, shoulder);
+    const upper = part(capsule(0.05, 0.2), top, shoulder, 0, -0.14, 0);
+    if (o.sleeve === 'short') upper.scale.y = 1; // short sleeve shows skin below
+    const elbow = new THREE.Group(); elbow.position.y = -0.29; shoulder.add(elbow);
+    part(capsule(0.043, 0.2), o.sleeve === 'long' ? top : skin, elbow, 0, -0.13, 0);
+    if (o.sleeve === 'short') part(capsule(0.045, 0.08), skin, shoulder, 0, -0.22, 0);
+    part(new THREE.SphereGeometry(0.048, 10, 8), skin, elbow, 0, -0.27, 0.01).scale.set(0.8, 1.15, 0.6);
+    shoulder.rotation.z = side * 0.06;
+    arms.push(shoulder); elbows.push(elbow);
+  }
+  // legs: hip -> thigh -> knee -> shin -> shoe
+  const legs = [], knees = [];
+  for (const side of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(side * 0.085 * build, 0, 0); pelvis.add(hip);
+    part(capsule(0.072, 0.3), role === 'patient' ? skin : legsMat, hip, 0, -0.22, 0);
+    const knee = new THREE.Group(); knee.position.y = -0.44; hip.add(knee);
+    part(capsule(0.058, 0.32), legsMat, knee, 0, -0.2, 0);
+    part(new THREE.BoxGeometry(0.1, 0.07, 0.24), shoes, knee, 0, -0.42, 0.05);
+    legs.push(hip); knees.push(knee);
+  }
+  Object.assign(g.userData, { procedural: true, body, pelvis, chest, head, arms, elbows, legs, knees,
+    phase: (h % 1000) / 1000 * Math.PI * 2, pose: 'stand' });
+  return g;
+}
+function setMotion(person, name) { person.userData.pose = name; }
+
+// Per-frame joint animation for the current pose.
+function animatePerson(person, t) {
+  const u = person.userData;
+  if (!u.procedural) return;
+  const ph = t + u.phase;
+  const breathe = Math.sin(ph * 1.6) * 0.012;
+  const [la, ra] = u.arms, [le, re] = u.elbows, [ll, rl] = u.legs, [lk, rk] = u.knees;
+  u.chest.scale.set(1, 1 + breathe * 0.6, 1 + breathe);
+  if (u.gown) u.gown.visible = u.pose !== 'sit';
+  if (u.pose === 'walk') {
+    const s = Math.sin(ph * 7.5), c = Math.cos(ph * 7.5);
+    ll.rotation.x = s * 0.55; rl.rotation.x = -s * 0.55;
+    lk.rotation.x = Math.max(0, -c) * 0.75; rk.rotation.x = Math.max(0, c) * 0.75;
+    la.rotation.x = -s * 0.5; ra.rotation.x = s * 0.5;
+    le.rotation.x = -0.25; re.rotation.x = -0.25;
+    u.pelvis.position.y = 0.92 + Math.abs(c) * 0.03;
+    u.chest.rotation.y = s * 0.08; u.head.rotation.y = -s * 0.05;
+  } else if (u.pose === 'sit') {
+    ll.rotation.x = rl.rotation.x = -Math.PI / 2 + 0.05;
+    lk.rotation.x = rk.rotation.x = Math.PI / 2 - 0.05;
+    ll.rotation.z = -0.06; rl.rotation.z = 0.06;
+    la.rotation.x = ra.rotation.x = -0.35; le.rotation.x = re.rotation.x = -0.75;
+    u.pelvis.position.y = 0.92; u.chest.rotation.x = -0.06;
+    u.head.rotation.x = 0.08 + Math.sin(ph * 0.4) * 0.05; u.head.rotation.y = Math.sin(ph * 0.25) * 0.35;
+  } else if (u.pose === 'lie') {
+    ll.rotation.x = rl.rotation.x = 0; lk.rotation.x = rk.rotation.x = 0;
+    la.rotation.x = ra.rotation.x = 0.05; le.rotation.x = re.rotation.x = -0.15;
+    u.chest.rotation.x = 0; u.head.rotation.x = -0.15; u.head.rotation.y = Math.sin(ph * 0.3) * 0.25;
+    u.pelvis.position.y = 0.92;
+  } else {
+    // standing idle: weight shift, small arm sway, glancing around
+    ll.rotation.x = rl.rotation.x = 0; lk.rotation.x = rk.rotation.x = 0; ll.rotation.z = rl.rotation.z = 0;
+    la.rotation.x = Math.sin(ph * 0.9) * 0.04; ra.rotation.x = -Math.sin(ph * 0.9) * 0.04;
+    le.rotation.x = re.rotation.x = -0.12;
+    u.pelvis.position.y = 0.92; u.chest.rotation.x = 0; u.chest.rotation.y = 0;
+    u.pelvis.rotation.z = Math.sin(ph * 0.5) * 0.02;
+    u.head.rotation.x = 0; u.head.rotation.y = Math.sin(ph * 0.35) * 0.3;
+  }
+}
+function makePulse(colorHex) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 40),
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.03; return m;
+}
+
+// ---------- labels ----------
+const labelLayer = document.getElementById('labels');
+const tags = [];
+function addTag(html, cls, color, getPos) {
+  const el = document.createElement('div');
+  el.className = cls; el.innerHTML = html; el.style.setProperty('--c', color);
+  labelLayer.appendChild(el); tags.push({ el, getPos }); return el;
+}
+for (const t of resourceTags) addTag(...t);
+
+// ---------- spots & routes ----------
+function patientSpot(loc, waitingIndex, treatIndex) {
+  if (!loc) return null;
+  if (loc.kind === 'bed' && slots[loc.id]) {
+    const p = slots[loc.id].pos;
+    return { pos: new THREE.Vector3(p.x, 0, p.z + 0.82), pose: 'lie', face: Math.PI };
+  }
+  if (loc.kind === 'room' && slots[loc.id]) return { pos: slots[loc.id].pos.clone(), pose: 'stand', face: Math.PI };
+  if (loc.kind === 'treatment') return { pos: treatPoints[treatIndex % treatPoints.length].clone(), pose: 'stand', face: Math.PI };
+  if (loc.kind === 'exit') return { pos: ENTRANCE.clone(), pose: 'gone', face: 0 };
+  const seat = seats[waitingIndex % seats.length];
+  return { pos: seat.clone(), pose: 'sit', face: -Math.PI / 2 };
+}
+const waitIdx = {}; waitingPatients.forEach((p, i) => { waitIdx[p.id] = i; });
+const treatIdx = {}; data.patients.filter(p => p.location.kind === 'treatment').forEach((p, i) => { treatIdx[p.id] = i; });
+const prevWaitIdx = {}; data.patients.filter(p => p.previous_location && p.previous_location.kind === 'waiting').forEach((p, i) => { prevWaitIdx[p.id] = i; });
+
+const inZone = (p, z) => p.x >= z.x0 && p.x <= z.x1 && p.z >= z.z0 && p.z <= z.z1;
+function toCorridor(p) {
+  if (p.z > 16) return [V(0, 15.5), V(-4.4, 12), V(-4.4, CORRIDOR_Z)];
+  const room = roomRoutes.find(r => p.x >= r.rect.x0 && p.x <= r.rect.x1 && p.z >= r.rect.z0 && p.z <= r.rect.z1);
+  if (room) return room.path;
+  if (inZone(p, ZONES.storage)) return [V(0.5, p.z), V(0.5, -9.5), V(5.5, -9.5), V(5.5, CORRIDOR_Z)];
+  if (inZone(p, ZONES.icu)) return [V(ZONES.icu.x0 + 7.5, -3.2), V(ZONES.icu.x0 + 7.5, CORRIDOR_Z)];
+  if (inZone(p, ZONES.waiting)) return [V(p.x - 0.9, p.z), V(p.x - 0.9, CORRIDOR_Z)];
+  if (Math.abs(p.x) < 3.8 && p.z > 8.4) return [V(-4.4, p.z), V(-4.4, CORRIDOR_Z)];
+  if (inZone(p, ZONES.er)) return [V(p.x + 1.4, p.z), V(p.x + 1.4, CORRIDOR_Z)];
+  return [V(p.x, CORRIDOR_Z)];
+}
+function routeBetween(a, b) {
+  if (a.distanceTo(b) < 0.05) return [b.clone()];
+  let pts;
+  if (a.z > 16 && inZone(b, ZONES.waiting)) pts = [a.clone(), V(0, 15.5), V(b.x - 0.9, 15.6), V(b.x - 0.9, b.z), b.clone()];
+  else pts = [a.clone(), ...toCorridor(a), ...toCorridor(b).reverse(), b.clone()];
+  return pts.filter((p, i) => i === 0 || p.distanceTo(pts[i - 1]) > 0.05);
+}
+
+// ---------- actors ----------
+const actors = [];
+let stagger = 0;
+function buildActors() {
+  const patientNow = {}, patientPrev = {};
+  data.patients.forEach(p => {
+    const now = patientSpot(p.location, waitIdx[p.id] ?? 0, treatIdx[p.id] ?? 0);
+    let prev = null;
+    if (data.animate) {
+      if (!p.previous_location) prev = { pos: ENTRANCE.clone(), pose: 'stand', face: Math.PI };
+      else prev = patientSpot(p.previous_location, prevWaitIdx[p.id] ?? waitIdx[p.id] ?? 0, treatIdx[p.id] ?? 0);
+    }
+    patientNow[p.id] = now.pos; patientPrev[p.id] = prev ? prev.pos : now.pos;
+    const wasGone = prev && prev.pose === 'gone';
+    if (now.pose === 'gone' && (!prev || wasGone)) return;
+
+    const color = riskColor(p.risk);
+    const fig = makePerson('patient', p.id);
+    scene.add(fig);
+    let pulse = null;
+    if (p.risk === 'Critical' && now.pose !== 'gone') { pulse = makePulse(color); scene.add(pulse); }
+    const moving = prev && !wasGone && prev.pos.distanceTo(now.pos) > 0.05;
+    const actor = {
+      kind: 'patient', data: p, fig, pulse, finalPose: now.pose, finalFace: now.face,
+      path: moving ? routeBetween(prev.pos, now.pos) : [now.pos.clone()],
+      delay: moving ? 0.4 + (stagger++) * 0.3 : 0,
+      startPose: prev && moving ? prev.pose : now.pose, startFace: prev && moving ? prev.face : now.face,
+    };
+    actors.push(actor);
+    pickable(fig, { type: 'patient', patient: p });
+    const vitalsAlarm = p.spo2 < 90 || p.bp < 90 || p.hr > 120;
+    actor.tag = addTag(`${esc(p.id)}<small>${esc(p.risk)}${vitalsAlarm ? ' ⚠' : ''}</small>`, 'tag', color,
+      () => new THREE.Vector3(fig.position.x, actor.pose === 'lie' ? 1.35 : actor.pose === 'sit' ? 1.55 : 2.05, fig.position.z));
+  });
+
+  const stationSpots = grid(Math.max(6, data.doctors.length), -3, 3, 6.4, 7.4, 6).points;
+  const offSpots = grid(Math.max(4, data.doctors.length), ZONES.storage.x0 + 0.6, ZONES.storage.x1 - 0.6, ZONES.storage.z0 + 1.0, ZONES.storage.z0 + 1.6, 6).points;
+  const doctorSpot = (loc, i, patientMap) => {
+    if (!loc) return null;
+    if (loc.kind === 'with' && patientMap[loc.patient]) {
+      const p = patientMap[loc.patient];
+      return { pos: new THREE.Vector3(p.x + 0.95, 0, p.z - 0.55), face: -Math.PI / 2 };
+    }
+    if (loc.kind === 'off') return { pos: offSpots[i % offSpots.length].clone(), face: Math.PI };
+    return { pos: stationSpots[i % stationSpots.length].clone(), face: Math.PI };
+  };
+  data.doctors.forEach((d, i) => {
+    const now = doctorSpot(d.location, i, patientNow);
+    const prev = data.animate && d.previous_location ? doctorSpot(d.previous_location, i, patientPrev) : null;
+    const color = specColor(d.kind);
+    const fig = makePerson(d.location.kind === 'off' ? 'off' : 'doctor', d.id);
+    scene.add(fig);
+    const moving = prev && prev.pos.distanceTo(now.pos) > 0.05;
+    const actor = { kind: 'doctor', data: d, fig, finalPose: 'stand', finalFace: now.face,
+      path: moving ? routeBetween(prev.pos, now.pos) : [now.pos], delay: moving ? 0.7 + (stagger++) * 0.3 : 0,
+      startPose: 'stand', startFace: prev ? prev.face : now.face };
+    actors.push(actor);
+    const state = d.holder ? `with ${d.holder}` : d.location.kind === 'off' ? 'off duty / unavailable' : 'available at the triage desk';
+    pickable(fig, { type: 'resource', title: d.id, sub: `${d.kind} doctor · ${state}`, color });
+    actor.tag = addTag(`${esc(d.id)}<small>${esc(d.kind)}</small>`, 'tag doc', color, () => new THREE.Vector3(fig.position.x, 2.0, fig.position.z));
+  });
+  data.nurses.forEach((n, i) => {
+    const fig = makePerson(n.available ? 'nurse' : 'off', n.id);
+    fig.position.set(-2.8 + (i % 5) * 1.4, 0, 8.6 - Math.floor(i / 5) * 0.9);
+    scene.add(fig);
+    actors.push({ kind: 'nurse', fig, path: [fig.position.clone()], delay: 0, finalPose: 'stand', finalFace: 0, startPose: 'stand', startFace: 0 });
+    pickable(fig, { type: 'resource', title: n.id, sub: `Nurse · ${n.available ? 'on duty' : 'unavailable'}`, color: '#2f8f8a' });
+  });
+}
+
+// ---------- movement ----------
+function pathLength(path) { let s = 0; for (let i = 1; i < path.length; i++) s += path[i - 1].distanceTo(path[i]); return s; }
+function pointAt(path, d) {
+  for (let i = 1; i < path.length; i++) {
+    const seg = path[i - 1].distanceTo(path[i]);
+    if (d <= seg) return path[i - 1].clone().lerp(path[i], seg ? d / seg : 1);
+    d -= seg;
+  }
+  return path[path.length - 1].clone();
+}
+function applyPose(a, pose, face) {
+  a.pose = pose;
+  const f = a.fig;
+  f.rotation.set(0, face ?? f.rotation.y, 0);
+  if (pose === 'lie') {
+    // feet towards the foot of the bed, face up, slightly raised back rest
+    f.rotation.set(-Math.PI / 2 + 0.12, 0, 0);
+    f.position.y = 0.8;
+  } else if (pose === 'sit') {
+    // hips on the seat cushion (seat top is ~0.48 m)
+    f.position.y = 0.48 - 0.92 * f.userData.body.scale.y;
+  } else f.position.y = 0;
+  if (a.pulse) a.pulse.visible = pose !== 'gone';
+  setMotion(f, pose === 'lie' || pose === 'sit' ? pose : 'stand');
+}
+const SPEED = 3.4;
+function resetActors() {
+  for (const a of actors) {
+    a.length = pathLength(a.path); a.t = -a.delay; a.done = a.path.length < 2;
+    const start = a.path[0];
+    a.fig.position.set(start.x, 0, start.z);
+    a.fig.visible = true;
+    applyPose(a, a.done ? a.finalPose : a.startPose, a.done ? a.finalFace : a.startFace);
+    if (a.done && a.finalPose === 'gone') a.fig.visible = false;
+    if (a.tag) a.tag.style.opacity = a.fig.visible ? 1 : 0;
+  }
+  doorsOpen = 1.5;
+}
+let doorsOpen = 0;
+let clockTime = 0;
+function updateActors(dt) {
+  clockTime += dt;
+  for (const a of actors) {
+    if (!a.done) {
+      a.t += dt;
+      if (a.t >= 0) {
+        if (a.pose !== 'walk') { a.pose = 'walk'; a.fig.rotation.set(0, a.fig.rotation.y, 0); a.fig.position.y = 0; setMotion(a.fig, 'walk'); }
+        const dist = a.t * SPEED;
+        const p = pointAt(a.path, dist);
+        const next = pointAt(a.path, dist + 0.4);
+        a.fig.position.set(p.x, 0, p.z);
+        if (next.distanceTo(p) > 0.01) {
+          const target = Math.atan2(next.x - p.x, next.z - p.z);
+          let d = target - a.fig.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+          a.fig.rotation.y += d * Math.min(1, dt * 10);
+        }
+        if (p.distanceTo(ENTRANCE) < 4) doorsOpen = 1.2;
+        if (dist >= a.length) {
+          a.done = true;
+          const end = a.path[a.path.length - 1];
+          a.fig.position.set(end.x, 0, end.z);
+          if (a.finalPose === 'gone') { a.fig.visible = false; if (a.tag) a.tag.style.opacity = 0; if (a.pulse) a.pulse.visible = false; }
+          else applyPose(a, a.finalPose, a.finalFace);
+        }
+      }
+    }
+    animatePerson(a.fig, clockTime);
+    if (a.pulse) a.pulse.position.set(a.fig.position.x, 0.03, a.fig.position.z + (a.pose === 'lie' ? -0.8 : 0));
+  }
+}
+
+// ---------- HUD ----------
+document.getElementById('t').textContent = String(data.time);
+const count = k => data.patients.filter(p => p.location.kind === k).length;
+const chips = [
+  ['Waiting', count('waiting')], ['In beds', count('bed')], ['In rooms', count('room')],
+  ['ICU', data.patients.filter(p => p.status === 'transferred').length], ['Discharged', count('exit')],
+  ['Free beds', data.beds.filter(b => b.available).length + ' / ' + data.beds.length],
+];
+document.getElementById('chips').innerHTML = chips.map(([k, v]) => `<span class="chip"><b>${v}</b>${k}</span>`).join('');
+document.getElementById('legend').innerHTML =
+  Object.entries(RISK).map(([k, c]) => `<span><i class="sw" style="background:${c}"></i>${k} risk (tag)</span>`).join('') +
+  `<span><i class="sw" style="background:#9ec3d8"></i>Patient (gown)</span>` +
+  `<span><i class="sw" style="background:#f5f7f8;border:1px solid #b8c4cc"></i>Doctor (white coat)</span>` +
+  `<span><i class="sw" style="background:#2f8f8a"></i>Nurse (scrubs)</span>` +
+  `<span><i class="sw" style="background:#f26c1d;border-radius:50%"></i>Bed out of service</span>`;
+
+// ---------- tooltip / picking ----------
+const tip = document.getElementById('tip');
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+function patientTip(p) {
+  const v = (label, value, bad) => `<div class="${bad ? 'bad' : ''}"><b>${esc(value)}</b><i>${label}</i></div>`;
+  const pred = (name, x) => x ? `${name} <b>${esc(x.label)}</b> ${Number(x.p).toFixed(2)}` : `${name} —`;
+  const a = p.assignment || {};
+  const held = ['doctor', 'bed', 'room'].filter(k => a[k]).map(k => `${k} ${a[k]}`).join(', ') || 'none yet';
+  const need = [p.needs.bed && `${p.needs.bed} bed`, p.needs.room && `${p.needs.room} room`, p.needs.specialty].filter(Boolean).join(', ');
+  return `<h4>${esc(p.id)} <span class="risk">${esc(p.risk)}${p.priority != null ? ' · P' + esc(p.priority) : ''}</span></h4>
+    <div class="sub">${esc(p.age)} y · ${esc(p.status_label)} · ${esc(p.location_label)}</div>
+    <div class="vitals">${v('HR bpm', p.hr, p.hr > 120 || p.hr < 50)}${v('SBP mmHg', p.bp, p.bp < 90)}${v('SpO₂ %', p.spo2, p.spo2 < 90)}
+      ${v('Temp °C', p.temp, p.temp >= 39)}${v('Resp /min', p.resp_rate, p.resp_rate > 24)}${v('Readings', p.history.length, false)}</div>
+    <div class="row">${pred('ML', p.ml)} · ${pred('DL', p.dl)}</div>
+    <div class="row">Assigned: ${esc(held)}</div>
+    ${need ? `<div class="row">Needs: ${esc(need)}</div>` : ''}
+    <div class="row">Symptoms: ${esc(p.symptoms.join(', ') || 'none')}</div>`;
+}
+function showTip(info, x, y) {
+  if (!info) { tip.classList.remove('show'); return; }
+  if (info.type === 'patient') { tip.style.setProperty('--c', riskColor(info.patient.risk)); tip.innerHTML = patientTip(info.patient); }
+  else { tip.style.setProperty('--c', info.color); tip.innerHTML = `<h4>${esc(info.title)}</h4><div class="sub" style="margin:0">${esc(info.sub)}</div>`; }
+  const r = stage.getBoundingClientRect();
+  const w = tip.offsetWidth || 260, h = tip.offsetHeight || 160;
+  tip.style.left = Math.min(x + 16, r.width - w - 8) + 'px';
+  tip.style.top = Math.min(Math.max(8, y + 16), r.height - h - 8) + 'px';
+  tip.classList.add('show');
+}
+function pick(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(mouse, camera);
+  const hit = raycaster.intersectObjects(pickables.filter(o => o.visible), false)[0];
+  return hit ? { info: hit.object.userData.info, x: ev.clientX - r.left, y: ev.clientY - r.top } : null;
+}
+renderer.domElement.addEventListener('pointermove', ev => {
+  const h = pick(ev);
+  renderer.domElement.style.cursor = h ? 'pointer' : 'grab';
+  showTip(h ? h.info : null, h ? h.x : 0, h ? h.y : 0);
+});
+renderer.domElement.addEventListener('pointerleave', () => showTip(null));
+let focus = null;
+renderer.domElement.addEventListener('click', ev => {
+  const h = pick(ev);
+  if (h && h.info.type === 'patient') {
+    const a = actors.find(x => x.kind === 'patient' && x.data.id === h.info.patient.id);
+    if (a) focus = { target: a.fig.position.clone().setY(0.8), dist: 9 };
+  }
+});
+
+// ---------- controls ----------
+const btnRotate = document.getElementById('btn-rotate');
+btnRotate.onclick = () => { controls.autoRotate = !controls.autoRotate; btnRotate.classList.toggle('on', controls.autoRotate); };
+document.getElementById('btn-reset').onclick = () => { focus = { target: HOME_TARGET.clone(), pos: HOME_POS.clone() }; };
+const btnLabels = document.getElementById('btn-labels');
+btnLabels.onclick = () => { labelLayer.classList.toggle('off'); btnLabels.classList.toggle('on', !labelLayer.classList.contains('off')); };
+const btnReplay = document.getElementById('btn-replay');
+if (!data.animate) { btnReplay.title = 'Movements appear after the next event'; btnReplay.style.opacity = 0.55; }
+btnReplay.onclick = () => { if (data.animate) resetActors(); };
+
+// ---------- resize ----------
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px';
+  camera.aspect = w / h;
+  camera.position.copy(HOME_POS);
+  if (w < 700) camera.position.sub(HOME_TARGET).multiplyScalar(1.4).add(HOME_TARGET);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+const v = new THREE.Vector3();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const time = clock.elapsedTime;
+  updateActors(dt);
+  updateEcg(dt);
+
+  doorsOpen = Math.max(0, doorsOpen - dt);
+  const open = Math.min(1, doorsOpen) * 1.5;
+  doorL.position.x += ((-1.55 - open) - doorL.position.x) * 0.12;
+  doorR.position.x += ((1.55 + open) - doorR.position.x) * 0.12;
+  const lb = window.__ambulance.userData.lightbar;
+  lb.material.emissive.setHex(Math.sin(time * 9) > 0 ? 0x1e88e5 : 0xd32f2f);
+
+  for (const a of actors) {
+    if (a.pulse && a.pulse.visible) {
+      const k = time * 0.9 % 1, s = 1 + k * 0.9;
+      a.pulse.scale.set(s, s, s); a.pulse.material.opacity = 0.75 * (1 - k);
+    }
+  }
+
+  if (focus) {
+    controls.target.lerp(focus.target, 0.08);
+    if (focus.pos) camera.position.lerp(focus.pos, 0.08);
+    else {
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      camera.position.lerp(controls.target.clone().add(dir.multiplyScalar(focus.dist)), 0.06);
+    }
+    if (controls.target.distanceTo(focus.target) < 0.05 && (!focus.pos || camera.position.distanceTo(focus.pos) < 0.1)) focus = null;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+
+  const w = stage.clientWidth, h = stage.clientHeight;
+  for (const t of tags) {
+    v.copy(t.getPos()).project(camera);
+    if (v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || v.y > 1.2) { t.el.style.display = 'none'; continue; }
+    t.el.style.display = '';
+    t.el.style.left = ((v.x + 1) / 2 * w) + 'px';
+    t.el.style.top = ((1 - v.y) / 2 * h) + 'px';
+  }
+  requestAnimationFrame(frame);
+}
+
+window.__sceneReady = true;
+frame();
+buildActors();
+resetActors();
+document.getElementById('loading').remove();
+// The scene loaded (maybe after a slow CDN): never leave the "unavailable" message on top.
+document.getElementById('fallback').style.display = 'none';
+</script>
+</body>
+</html>

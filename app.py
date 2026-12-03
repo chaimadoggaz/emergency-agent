@@ -2,15 +2,38 @@
 
 import hashlib
 import json
+import re
 from html import escape
+from pathlib import Path
 from typing import Any, Dict
 
+import pandas as pd
 import streamlit as st
 
 from agent.agent import Agent
 from environment.events import detect_changes
 from environment.loader import load_scenario_data
-from ml.predict import RANGES
+from ml.predict import RANGES, ml_predict_proba
+from ui.components import render_hospital_3d, render_intake_preview, render_monitor_wall
+from ui.hospital_config import (
+    CATEGORIES,
+    apply_config,
+    config_from_state,
+    describe_report,
+    kind_choices,
+    state_to_scenario,
+)
+from ui.insights import (
+    new_timeline,
+    plan_diff,
+    record_snapshot,
+    wait_rows,
+    waiting_reasons,
+)
+from ui.payload import build_hospital_payload, entity_locations
+
+
+DEMO_SCENARIOS = Path(__file__).resolve().parent / "demo" / "scenarios"
 
 
 SYMPTOMS = [
@@ -46,12 +69,30 @@ RISK_LEVELS = ("Critical", "High", "Medium", "Low")
 
 NAV_STEPS = [
     "Overview",
+    "Dashboard",
+    "Hospital 3D",
+    "Monitors",
+    "Admit patient",
     "Patients",
     "Resources",
     "Reasoning",
     "Decision",
     "Events",
+    "Settings",
 ]
+
+SEARCH_METHODS = {
+    "astar": "A* (heuristic, faster)",
+    "ucs": "Uniform-cost search",
+}
+
+# Demo presets for the intake form: (age, hr, bp, spo2, temp, resp_rate, symptoms)
+INTAKE_PRESETS = {
+    "Stable": (30, 78, 122, 98, 36.9, 14, ["Headache"]),
+    "Respiratory distress": (67, 118, 102, 87, 38.4, 28, ["ShortnessOfBreath", "Fever"]),
+    "Cardiac emergency": (72, 132, 82, 89, 37.2, 24, ["ChestPain", "ShortnessOfBreath"]),
+    "Trauma": (25, 110, 95, 95, 36.8, 20, ["Trauma"]),
+}
 
 
 def _apply_app_styles() -> None:
@@ -76,6 +117,55 @@ def _apply_app_styles() -> None:
         }
         [data-testid="stHeader"] {
             background: rgba(245, 247, 250, 0.9);
+        }
+        /* Keep native Streamlit text dark on the light surfaces, even if the
+           viewer's Streamlit/OS theme is dark. */
+        [data-testid="stMarkdownContainer"],
+        [data-testid="stText"],
+        [data-testid="stWidgetLabel"] p,
+        [data-testid="stWidgetLabel"] label,
+        [data-testid="stExpander"] summary,
+        [data-testid="stExpander"] summary p,
+        [data-testid="stFileUploader"] section,
+        [data-testid="stFileUploader"] small,
+        [data-testid="stFileUploader"] span,
+        [data-testid="stCheckbox"] p,
+        [data-testid="stRadio"] label p,
+        [data-testid="stAlert"] p,
+        [data-testid="stMetricDelta"],
+        [data-testid="stSidebar"] {
+            color: var(--ink);
+        }
+        .stButton > button [data-testid="stMarkdownContainer"],
+        .stButton > button p,
+        [data-testid="stFormSubmitButton"] > button [data-testid="stMarkdownContainer"],
+        [data-testid="stFormSubmitButton"] > button p,
+        .app-hero [data-testid="stMarkdownContainer"] {
+            color: white;
+        }
+        [data-testid="stSidebar"] {
+            background: var(--surface);
+        }
+        input, textarea,
+        [data-baseweb="select"] > div,
+        [data-baseweb="input"] > div,
+        [data-baseweb="textarea"] > div {
+            background: var(--surface) !important;
+            color: var(--ink) !important;
+            -webkit-text-fill-color: var(--ink);
+        }
+        input::placeholder, textarea::placeholder {
+            color: var(--muted) !important;
+            -webkit-text-fill-color: var(--muted);
+        }
+        [data-baseweb="popover"] li,
+        [data-baseweb="menu"] li {
+            background: var(--surface);
+            color: var(--ink);
+        }
+        [data-testid="stCode"] pre, .stCodeBlock pre, code {
+            background: #eef2f6;
+            color: var(--ink);
         }
         .block-container {
             max-width: 1360px;
@@ -354,6 +444,34 @@ def _apply_app_styles() -> None:
             background: #f0f8f4;
             color: #22634b;
         }
+        .queue-why {
+            color: var(--ink);
+            font-size: 0.76rem;
+            line-height: 1.4;
+        }
+        .queue-fixes {
+            margin: 0.3rem 0 0;
+            padding-left: 1.05rem;
+            color: var(--muted);
+            font-size: 0.72rem;
+            line-height: 1.4;
+        }
+        .queue-fixes li { margin: 0.1rem 0; }
+        .diff-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+            margin: 0.2rem 0 0.6rem;
+        }
+        .diff-chip {
+            padding: 0.2rem 0.5rem;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: #ffffff;
+            color: var(--ink);
+            font-size: 0.76rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        }
         .queue-complete {
             margin: 0;
             padding: 0.25rem 0.5rem;
@@ -407,6 +525,37 @@ def _apply_app_styles() -> None:
             border: 0;
             background: var(--teal-dark);
             color: white;
+        }
+        .step-head {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            margin: 0.1rem 0 0.55rem;
+            animation: fade-up 0.45s cubic-bezier(.2,.8,.2,1) both;
+            animation-delay: var(--delay, 0ms);
+        }
+        .step-num {
+            display: grid;
+            flex: 0 0 28px;
+            width: 28px;
+            height: 28px;
+            place-items: center;
+            border-radius: 8px;
+            background: var(--teal);
+            color: white;
+            font-size: 0.85rem;
+            font-weight: 800;
+        }
+        .step-title { color: var(--navy); font-weight: 700; line-height: 1.1; }
+        .step-hint { color: var(--muted); font-size: 0.8rem; }
+        @keyframes fade-up {
+            from { opacity: 0; transform: translateY(10px); }
+        }
+        .view-intro {
+            margin: 0.2rem 0 0.8rem;
+            color: var(--muted);
+            font-size: 0.9rem;
+            animation: fade-up 0.4s both;
         }
         .app-footer {
             margin-top: 2.5rem;
@@ -481,7 +630,7 @@ def _event_description(event: dict, old_state: Any, new_state: Any) -> str:
     )
 
 
-def _render_patients(state: Any, requirements: dict) -> None:
+def _render_patients(state: Any, requirements: dict, agent: Any = None) -> None:
     _render_risk_summary(requirements)
     _render_patient_queue(state, requirements)
     st.subheader("Patient records")
@@ -528,6 +677,11 @@ def _render_patients(state: Any, requirements: dict) -> None:
         f"Symptoms of {selected_id}: "
         f"{', '.join(patient.symptoms) or 'none reported'}"
     )
+    if agent is not None:
+        if patient.status == "discharged":
+            st.caption(f"{selected_id} has been discharged.")
+        elif st.button(f"Discharge {selected_id} and replan", key=f"discharge_{selected_id}"):
+            _submit_event(agent, _discharge_event(state, selected_id), redirect="Patients")
 
 
 def _patient_status(status: str) -> str:
@@ -647,6 +801,7 @@ def _render_patient_queue(state: Any, requirements: dict) -> None:
         """,
         unsafe_allow_html=True,
     )
+    reasons = waiting_reasons(state, requirements)
     for row_start in range(0, len(waiting), 2):
         columns = st.columns(2)
         patients_in_row = waiting[row_start : row_start + 2]
@@ -690,6 +845,17 @@ def _render_patient_queue(state: Any, requirements: dict) -> None:
                 else ""
             )
             priority = escape(str(need.get("priority", "—")))
+            reason = reasons.get(patient.id)
+            why_section = ""
+            if reason:
+                fixes_html = "".join(
+                    f"<li>{escape(fix)}</li>" for fix in reason["fixes"]
+                )
+                why_section = (
+                    '<div class="queue-section-label">Why waiting</div>'
+                    f'<div class="queue-why">{escape(reason["summary"])}</div>'
+                    + (f'<ul class="queue-fixes">{fixes_html}</ul>' if fixes_html else "")
+                )
             with column:
                 st.markdown(
                     f"""
@@ -704,7 +870,7 @@ def _render_patient_queue(state: Any, requirements: dict) -> None:
                         </div>
                         <div class="queue-section-label">Still needed</div>
                         <ul class="queue-needs">{missing_html}</ul>
-                        {allocated_section}
+                        {allocated_section}{why_section}
                     </div>
                     """,
                     unsafe_allow_html=True,
@@ -935,6 +1101,7 @@ def _render_last_event_report(state: Any) -> None:
         f"time {report['event']['time']}"
     )
     st.markdown(report["description"])
+    _render_plan_diff(report.get("plan_diff"))
     detected = [
         CHANGE_LABELS.get(change, change)
         for change in report["changes"]
@@ -1057,14 +1224,18 @@ def _check_event(state: Any, event: Any) -> str:
     return ""
 
 
-def _submit_event(agent: Agent, event: dict) -> None:
-    """Applies the event; restores the previous state if it is rejected."""
+def _submit_event(agent: Agent, event: dict, redirect: str = "Overview") -> bool:
+    """Applies the event; restores the previous state if it is rejected.
+
+    Returns False if the event was rejected (on success the app reruns).
+    """
     error = _check_event(agent.state, event)
     if error:
         st.error(f"Event rejected: {error}")
-        return
+        return False
     previous_result = st.session_state.last_result
     old_state = agent.state.copy()
+    old_locations = entity_locations(old_state)
     try:
         new_result = agent.handle_event(event)
     except (TypeError, ValueError, KeyError) as error:
@@ -1072,7 +1243,7 @@ def _submit_event(agent: Agent, event: dict) -> None:
         # rejected event does not block the following ones.
         agent.state = old_state
         st.error(f"Event rejected: {error}")
-        return
+        return False
     previous_plan = previous_result["plan"]
     previous_execution = previous_result.get("execution", {})
     old_plan_validation = None
@@ -1081,8 +1252,10 @@ def _submit_event(agent: Agent, event: dict) -> None:
             previous_plan, agent.state
         )
     st.session_state.last_result = new_result
+    _record_history(agent.state, new_result, _event_short_label(event))
     st.session_state.last_event_report = {
         "event": event,
+        "plan_diff": plan_diff(old_state, agent.state),
         "description": _event_description(event, old_state, agent.state),
         "changes": detect_changes(old_state, agent.state),
         "previous_plan": previous_plan,
@@ -1093,8 +1266,10 @@ def _submit_event(agent: Agent, event: dict) -> None:
         "new_plan_validation": new_result["plan_valid"],
         "new_execution": new_result.get("execution", {}),
     }
-    st.session_state.redirect_to_overview = True
+    st.session_state.ui_previous_locations = old_locations
+    st.session_state.redirect_to = redirect
     st.rerun()
+    return True
 
 
 def _render_event_import(agent: Agent, state: Any) -> None:
@@ -1314,6 +1489,262 @@ def _render_event_form_for_type(
     _submit_event(agent, event)
 
 
+def _event_short_label(event: dict) -> str:
+    payload = event.get("payload", {})
+    subject = (
+        payload.get("patient_id")
+        or payload.get("resource")
+        or (payload.get("patient") or {}).get("id")
+        or ""
+    )
+    return f"{EVENT_LABELS.get(event['type'], event['type'])} {subject}".strip()
+
+
+def _record_history(state: Any, result: dict, label: str) -> None:
+    """Adds the indicators after a replan to the dashboard timeline."""
+    timeline = st.session_state.setdefault("timeline", new_timeline())
+    record_snapshot(timeline, state, result["requirements"], label)
+
+
+def _render_plan_diff(diff: Any) -> None:
+    """What the event / configuration change did to patients and resources."""
+    if not diff:
+        return
+    st.markdown("**What changed**")
+    if not diff["patients"] and not diff["handoffs"]:
+        st.caption("No patient changed status and no resource changed hands.")
+        return
+    if diff["handoffs"]:
+        chips = "".join(
+            f'<span class="diff-chip">{escape(line)}</span>' for line in diff["handoffs"]
+        )
+        st.markdown(f'<div class="diff-chips">{chips}</div>', unsafe_allow_html=True)
+    if diff["patients"]:
+        st.dataframe(diff["patients"], width="stretch", hide_index=True)
+
+
+def _render_why_waiting_list(state: Any, requirements: dict) -> None:
+    """Compact list of blocked patients, used below the 3D view."""
+    reasons = waiting_reasons(state, requirements)
+    if not reasons:
+        return
+    ordered = sorted(
+        reasons.items(), key=lambda item: (-_risk_order(item[1]["risk"]), item[0])
+    )
+    noun = "patient is" if len(reasons) == 1 else "patients are"
+    with st.expander(f"Why {len(reasons)} {noun} still waiting", expanded=False):
+        for patient_id, reason in ordered:
+            st.markdown(f"**{patient_id}** · {reason['risk']} — {reason['summary']}")
+            for fix in reason["fixes"]:
+                st.caption(f"→ {fix}")
+
+
+# Categorical slots 1-4 of the reference data-viz palette (fixed order).
+SERIES_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
+RISK_COLORS = {"Critical": "#c0392b", "High": "#c96a00", "Medium": "#3570b0", "Low": "#23805a"}
+
+
+def _fmt_pct(value: Any) -> str:
+    return "n/a" if value is None else f"{value:.0f}%"
+
+
+def _pct_delta(now: Any, before: Any) -> Any:
+    if now is None or before is None or now == before:
+        return None
+    return f"{now - before:+.0f} pts"
+
+
+def _int_delta(now: Any, before: Any) -> Any:
+    if before is None or now == before:
+        return None
+    return f"{now - before:+g}"
+
+
+def _chart_axis_config(chart: Any) -> Any:
+    return (
+        chart.configure_view(strokeWidth=0)
+        .configure_axis(
+            labelColor="#627589", titleColor="#627589", gridColor="#eef2f5",
+            domainColor="#d5dde4", tickColor="#d5dde4", labelFontSize=11, titleFontSize=11,
+        )
+        .configure_legend(
+            labelColor="#1f3346", titleColor="#627589", orient="top", labelFontSize=12,
+            titleFontSize=11, symbolSize=120,
+        )
+    )
+
+
+def _render_dashboard(state: Any, result: dict) -> None:
+    import altair as alt
+
+    timeline = st.session_state.setdefault("timeline", new_timeline())
+    if not timeline["snapshots"]:
+        _record_history(state, result, "Current state")
+    snapshots = timeline["snapshots"]
+    now = snapshots[-1]
+    before = snapshots[-2] if len(snapshots) > 1 else None
+
+    _intro(
+        "Key indicators of the department, recorded after every decision cycle (scenario "
+        "load, each event and each settings change). Waits are measured in simulation "
+        "time units, from arrival until treatment starts. Deltas compare with the "
+        "previous cycle."
+    )
+    previous = before or {}
+    _section_label("Patient flow")
+    flow = st.columns(4)
+    flow[0].metric(
+        "Waiting now", now["Waiting"],
+        delta=_int_delta(now["Waiting"], previous.get("Waiting")), delta_color="inverse",
+    )
+    flow[1].metric(
+        "Critical / High waiting", now["urgent_waiting"],
+        delta=_int_delta(now["urgent_waiting"], previous.get("urgent_waiting")),
+        delta_color="inverse",
+        help="Waiting patients estimated Critical or High risk. Should stay at 0.",
+    )
+    flow[2].metric(
+        "Average wait to treatment", f"{now['avg_wait']:g} t",
+        delta=_int_delta(now["avg_wait"], previous.get("avg_wait")), delta_color="inverse",
+        help="Mean of (treatment start − arrival) over patients treated so far.",
+    )
+    flow[3].metric(
+        "Longest current wait", f"{now['longest_wait']} t",
+        delta=_int_delta(now["longest_wait"], previous.get("longest_wait")),
+        delta_color="inverse",
+    )
+    _section_label("Capacity in use (of in-service units)")
+    capacity_keys = ["ICU beds", "ER beds", "Doctors", "Rooms"]
+    capacity = st.columns(4)
+    for column, key in zip(capacity, capacity_keys):
+        column.metric(
+            key, _fmt_pct(now[key]), delta=_pct_delta(now[key], previous.get(key)),
+            delta_color="off",
+        )
+
+    frame = pd.DataFrame(snapshots)
+    frame["cycle"] = frame.apply(lambda r: f"{r['step']} · t{r['time']} · {r['event']}", axis=1)
+    if len(snapshots) == 1:
+        st.caption(
+            "Only one cycle recorded so far — admit, discharge or change resources to "
+            "build the history."
+        )
+
+    left, right = st.columns(2)
+    statuses = ["Under treatment", "Waiting", "Transferred to ICU", "Discharged"]
+    status_long = frame.melt(
+        id_vars=["step", "cycle"], value_vars=statuses, var_name="Status", value_name="Patients"
+    )
+    status_long["order"] = status_long["Status"].map(statuses.index)
+    status_chart = (
+        alt.Chart(status_long)
+        .mark_bar(stroke="#ffffff", strokeWidth=2, cornerRadiusEnd=0)
+        .encode(
+            x=alt.X("step:O", title="Decision cycle", axis=alt.Axis(labelAngle=0)),
+            y=alt.Y("sum(Patients):Q", title="Patients", stack="zero",
+                    axis=alt.Axis(tickMinStep=1)),
+            color=alt.Color(
+                "Status:N", scale=alt.Scale(domain=statuses, range=SERIES_COLORS),
+                legend=alt.Legend(title=None),
+            ),
+            order=alt.Order("order:Q"),
+            tooltip=[
+                alt.Tooltip("cycle:N", title="Cycle"),
+                alt.Tooltip("Status:N"),
+                alt.Tooltip("Patients:Q"),
+            ],
+        )
+        .properties(height=280)
+    )
+    with left:
+        st.markdown("**Patients by status**")
+        st.altair_chart(_chart_axis_config(status_chart), width="stretch")
+
+    capacity_long = frame.melt(
+        id_vars=["step", "cycle"], value_vars=capacity_keys, var_name="Resource",
+        value_name="In use (%)",
+    ).dropna()
+    color = alt.Color(
+        "Resource:N", scale=alt.Scale(domain=capacity_keys, range=SERIES_COLORS),
+        legend=alt.Legend(title=None),
+    )
+    base = alt.Chart(capacity_long).encode(
+        x=alt.X("step:O", title="Decision cycle", axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("In use (%):Q", scale=alt.Scale(domain=[0, 100]), title="In use (%)"),
+        color=color,
+        tooltip=[
+            alt.Tooltip("cycle:N", title="Cycle"),
+            alt.Tooltip("Resource:N"),
+            alt.Tooltip("In use (%):Q", format=".0f"),
+        ],
+    )
+    capacity_chart = (
+        base.mark_line(strokeWidth=2)
+        + base.mark_point(filled=True, size=70, stroke="#ffffff", strokeWidth=2, opacity=1)
+    ).properties(height=280)
+    with right:
+        st.markdown("**Capacity in use**")
+        st.altair_chart(_chart_axis_config(capacity_chart), width="stretch")
+
+    waits = pd.DataFrame(wait_rows(timeline, state, result["requirements"]))
+    st.markdown("**Wait per patient**")
+    st.caption(
+        "Treated: time from arrival to start of treatment. Still waiting: time so far "
+        "(lighter bars). Colour shows the estimated risk."
+    )
+    if waits.empty:
+        st.caption("No patients yet.")
+    else:
+        risks = [r for r in RISK_COLORS if r in set(waits["Risk"])]
+        waits["label"] = waits["Patient"] + " · " + waits["Risk"]
+        waits["value"] = waits.apply(
+            lambda r: f"{r['Wait']} t" + (" · still waiting" if r["Phase"] == "Still waiting" else ""),
+            axis=1,
+        )
+        max_wait = max(1, int(waits["Wait"].max()))
+        wait_base = alt.Chart(waits).encode(
+            y=alt.Y("label:N", title=None,
+                    sort=alt.EncodingSortField("Wait", order="descending")),
+            x=alt.X("Wait:Q", title="Wait (simulation time units)",
+                    scale=alt.Scale(domain=[0, max_wait * 1.25]),
+                    axis=alt.Axis(values=list(range(0, max_wait + 1)), format="d")),
+            tooltip=["Patient", "Risk", "Phase", alt.Tooltip("Wait:Q", title="Wait (t)")],
+        )
+        wait_bars = wait_base.mark_bar(cornerRadiusEnd=4, height={"band": 0.7}).encode(
+            color=alt.Color(
+                "Risk:N",
+                scale=alt.Scale(domain=risks, range=[RISK_COLORS[r] for r in risks]),
+                legend=alt.Legend(title=None),
+            ),
+            opacity=alt.Opacity(
+                "Phase:N",
+                scale=alt.Scale(domain=["Treated", "Still waiting"], range=[1, 0.45]),
+                legend=None,
+            ),
+        )
+        wait_labels = wait_base.mark_text(
+            align="left", dx=6, fontSize=11, color="#627589"
+        ).encode(text="value:N")
+        wait_chart = (wait_bars + wait_labels).properties(height=max(120, 26 * len(waits)))
+        st.altair_chart(_chart_axis_config(wait_chart), width="stretch")
+
+    with st.expander("History table"):
+        table = frame[
+            ["step", "time", "event", "Waiting", "Under treatment", "Transferred to ICU",
+             "Discharged", "urgent_waiting", "avg_wait", "longest_wait", *capacity_keys]
+        ].rename(
+            columns={
+                "step": "Cycle", "time": "Time", "event": "Trigger",
+                "urgent_waiting": "Critical/High waiting", "avg_wait": "Avg wait",
+                "longest_wait": "Longest wait",
+            }
+        )
+        st.dataframe(table, width="stretch", hide_index=True)
+
+    if now["Waiting"]:
+        _render_why_waiting_list(state, result["requirements"])
+
+
 def _render_overview(state: Any, result: dict) -> None:
     requirements = result["requirements"]
     patients = list(state.patients.values())
@@ -1383,6 +1814,362 @@ def _render_overview(state: Any, result: dict) -> None:
             st.error(reason)
 
 
+def _intro(text: str) -> None:
+    st.markdown(f'<div class="view-intro">{escape(text)}</div>', unsafe_allow_html=True)
+
+
+def _step_head(number: int, title: str, hint: str, delay_ms: int = 0) -> None:
+    st.markdown(
+        f"""
+        <div class="step-head" style="--delay:{delay_ms}ms">
+            <span class="step-num">{number}</span>
+            <div><div class="step-title">{escape(title)}</div>
+            <div class="step-hint">{escape(hint)}</div></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _hospital_payload(state: Any, result: dict) -> dict:
+    return build_hospital_payload(
+        state, result, st.session_state.get("ui_previous_locations")
+    )
+
+
+def _discharge_event(state: Any, patient_id: str) -> dict:
+    return {
+        "type": "PATIENT_DISCHARGED",
+        "time": state.time + 1,
+        "payload": {"patient_id": patient_id},
+    }
+
+
+def _discharge_bar(agent: Agent, state: Any, result: dict, view: str) -> None:
+    """Pick any active patient and discharge them; the agent replans at once."""
+    active = [p for p in state.patients.values() if p.status != "discharged"]
+    if not active:
+        return
+    requirements = result["requirements"]
+    with st.container(border=True):
+        columns = st.columns([1.3, 3, 1.3], vertical_alignment="bottom")
+        columns[0].markdown("**Discharge a patient**")
+        patient_id = columns[1].selectbox(
+            "Patient to discharge",
+            [p.id for p in active],
+            format_func=lambda pid: (
+                f"{pid} — {_patient_status(state.patients[pid].status)} · "
+                f"{requirements.get(pid, {}).get('risk', 'no risk estimate')}"
+                + (
+                    " · holds " + ", ".join(
+                        v for v in state.assignments.get(pid, {}).values() if v
+                    )
+                    if state.assignments.get(pid)
+                    else ""
+                )
+            ),
+            key=f"discharge_pick_{view}",
+            label_visibility="collapsed",
+        )
+        if columns[2].button("Discharge and replan", key=f"discharge_go_{view}", width="stretch"):
+            _submit_event(agent, _discharge_event(state, patient_id), redirect=view)
+        st.caption(
+            "The patient leaves, their doctor, bed and room are released, and the agent "
+            "immediately reallocates them to the waiting queue."
+        )
+
+
+def _render_hospital_3d(agent: Agent, state: Any, result: dict) -> None:
+    _intro(
+        "Live floor plan of the emergency department. Drag to orbit, scroll to zoom, "
+        "hover a patient to open their record, click to focus. After each event, "
+        "patients and doctors walk from where they were to where the new plan puts them."
+    )
+    render_hospital_3d(_hospital_payload(state, result))
+    _discharge_bar(agent, state, result, "Hospital 3D")
+    report = st.session_state.get("last_event_report")
+    if report:
+        st.markdown(
+            f"**Last event · {EVENT_LABELS[report['event']['type']]}** "
+            f"(time {report['event']['time']}): {report['description']}"
+        )
+        _render_plan_diff(report.get("plan_diff"))
+    _render_why_waiting_list(state, result["requirements"])
+
+
+def _render_monitors(agent: Agent, state: Any, result: dict) -> None:
+    _intro(
+        "Bedside monitors for every patient. Waveforms run at each patient's heart and "
+        "breathing rate; values outside safe ranges blink. Use “Replay history” to step "
+        "through the recorded readings the DL model reads."
+    )
+    _discharge_bar(agent, state, result, "Monitors")
+    render_monitor_wall(_hospital_payload(state, result))
+
+
+def _next_patient_id(state: Any) -> str:
+    numbers = [
+        int(match.group(1))
+        for patient_id in state.patients
+        if (match := re.fullmatch(r"P(\d+)", patient_id))
+    ]
+    return f"P{max(numbers, default=0) + 1}"
+
+
+def _pretty_symptom(symptom: str) -> str:
+    return re.sub(r"(?<!^)(?=[A-Z])", " ", symptom).capitalize()
+
+
+def _render_admit(agent: Agent, state: Any) -> None:
+    form_id = st.session_state.setdefault("intake_n", 0)
+
+    def key(name: str) -> str:
+        return f"intake_{name}_{form_id}"
+
+    def load_preset(name: str) -> None:
+        age, hr, bp, spo2, temp, resp, symptoms = INTAKE_PRESETS[name]
+        st.session_state.update(
+            {
+                key("age"): age, key("hr"): hr, key("bp"): bp, key("spo2"): spo2,
+                key("temp"): temp, key("resp"): resp, key("symptoms"): symptoms,
+            }
+        )
+
+    # Defaults live in session state (not in value=) so quick-fill presets can overwrite them.
+    defaults = {
+        "id": _next_patient_id(state), "age": 50, "time": state.time + 1,
+        "symptoms": [], "hr": 90, "bp": 120, "spo2": 98, "temp": 37.0, "resp": 16,
+    }
+    for name, value in defaults.items():
+        st.session_state.setdefault(key(name), value)
+    if st.session_state[key("time")] < state.time:
+        st.session_state[key("time")] = state.time + 1
+
+    _intro(
+        "Register an arrival. The preview on the right updates as you type: it runs the "
+        "same ML model the agent uses, before the patient is admitted."
+    )
+    presets = st.columns(len(INTAKE_PRESETS) + 1)
+    presets[0].caption("Quick fill:")
+    for column, name in zip(presets[1:], INTAKE_PRESETS):
+        column.button(name, key=f"preset_{name}_{form_id}", on_click=load_preset,
+                      args=(name,), width="stretch")
+
+    form_column, preview_column = st.columns([1.1, 1], gap="large")
+    with form_column:
+        with st.container(border=True):
+            _step_head(1, "Identity & arrival", "Unique ID, age and simulation time")
+            cols = st.columns([1.2, 1, 1])
+            patient_id = cols[0].text_input("Patient ID", key=key("id")).strip()
+            age = cols[1].number_input(
+                "Age", min_value=RANGES["age"][0], max_value=RANGES["age"][1],
+                step=1, key=key("age"),
+            )
+            arrival = cols[2].number_input(
+                "Arrival time", min_value=state.time, step=1, key=key("time"),
+            )
+        with st.container(border=True):
+            _step_head(2, "Presenting symptoms", "Select all that apply", 80)
+            symptoms = st.pills(
+                "Symptoms", SYMPTOMS, selection_mode="multi",
+                format_func=_pretty_symptom, key=key("symptoms"),
+                label_visibility="collapsed",
+            ) or []
+        with st.container(border=True):
+            _step_head(3, "Vital signs", "Measured at triage", 160)
+            left, right = st.columns(2)
+            hr = left.slider("Heart rate (bpm)", *RANGES["hr"], key=key("hr"))
+            bp = left.slider("Systolic BP (mmHg)", *RANGES["bp"], key=key("bp"))
+            spo2 = left.slider("SpO₂ (%)", *RANGES["spo2"], key=key("spo2"))
+            temp = right.slider(
+                "Temperature (°C)", float(RANGES["temp"][0]), float(RANGES["temp"][1]),
+                step=0.1, key=key("temp"),
+            )
+            resp = right.slider(
+                "Respiratory rate (/min)", *RANGES["resp_rate"], key=key("resp")
+            )
+
+    id_error = ""
+    if not patient_id:
+        id_error = "Enter a patient ID."
+    elif not re.fullmatch(r"[A-Za-z0-9_-]+", patient_id):
+        id_error = "The ID may only contain letters, digits, '-' and '_'."
+    elif patient_id in state.patients:
+        id_error = f"{patient_id} already exists."
+
+    features = {
+        "age": int(age), "hr": int(hr), "bp": int(bp), "spo2": int(spo2),
+        "temp": float(temp), "resp_rate": int(resp), "symptoms": list(symptoms),
+    }
+    try:
+        proba, ml_error = ml_predict_proba(features), ""
+    except (ValueError, FileNotFoundError) as error:
+        proba, ml_error = None, str(error)
+
+    with preview_column:
+        _step_head(4, "Triage preview", "What the agent will see on arrival", 240)
+        render_intake_preview(
+            {
+                "id": patient_id, "age": int(age), "symptoms": list(symptoms),
+                "vitals": {k: features[k] for k in ("hr", "bp", "spo2", "temp", "resp_rate")},
+                "proba": proba, "error": ml_error,
+            }
+        )
+        if id_error:
+            st.warning(id_error)
+        admit = st.button(
+            "Admit patient and replan", type="primary", disabled=bool(id_error),
+            width="stretch", key=key("admit"),
+        )
+        st.caption("After admission you are taken to the 3D view to watch the patient arrive.")
+
+    if admit:
+        event = {
+            "type": "NEW_PATIENT",
+            "time": int(arrival),
+            "payload": {"patient": {**features, "id": patient_id, "vitals_history": []}},
+        }
+        st.session_state.intake_n = form_id + 1  # fresh form next time
+        if not _submit_event(agent, event, redirect="Hospital 3D"):
+            st.session_state.intake_n = form_id
+
+
+def _resource_editor(category: str, rows: list, version: int, choices: Any) -> list:
+    spec = CATEGORIES[category]
+    frame = pd.DataFrame(rows, columns=["id", "kind", "in_service", "held_by"])
+    frame["in_service"] = frame["in_service"].astype(bool)
+    config = {
+        "id": st.column_config.TextColumn(
+            "ID", help="Leave empty to number it automatically", max_chars=24
+        ),
+        "in_service": st.column_config.CheckboxColumn(
+            "In service", default=True,
+            help="Unticking a resource held by a patient sends that patient back to the queue",
+        ),
+        "held_by": st.column_config.TextColumn("Held by", disabled=True),
+    }
+    if spec["kind_label"] is None:
+        frame = frame.drop(columns=["kind"])
+    elif choices:
+        config["kind"] = st.column_config.SelectboxColumn(
+            spec["kind_label"], options=choices, required=True, default=choices[0],
+        )
+    else:
+        config["kind"] = st.column_config.TextColumn(spec["kind_label"], required=True)
+    edited = st.data_editor(
+        frame, column_config=config, num_rows="dynamic", hide_index=True,
+        width="stretch", key=f"settings_{category}_{version}",
+    )
+    return edited.to_dict("records")
+
+
+def _render_settings(agent: Agent, state: Any) -> None:
+    version = st.session_state.setdefault("settings_version", 0)
+    flash = st.session_state.pop("settings_flash", None)
+    flash_diff = st.session_state.pop("settings_flash_diff", None)
+    if flash:
+        st.success("Configuration applied and the agent replanned.  \n" + "  \n".join(flash))
+        if flash_diff:
+            _render_plan_diff(flash_diff)
+
+    _section_label("Hospital resources")
+    _intro(
+        "Add, remove or take resources out of service. Add a row at the bottom of a "
+        "table (leave the ID empty to number it automatically). Changes are previewed "
+        "before they are applied."
+    )
+    config = config_from_state(state)
+    tabs = st.tabs(
+        [f"{spec['label']} · {len(config[category])}" for category, spec in CATEGORIES.items()]
+    )
+    edited = {}
+    for tab, category in zip(tabs, CATEGORIES):
+        with tab:
+            edited[category] = _resource_editor(
+                category, config[category], version, kind_choices(state, category)
+            )
+
+    try:
+        new_state, report = apply_config(state, edited)
+    except ValueError as error:
+        st.error(str(error))
+        new_state, report = None, None
+    if report is not None and report.has_changes:
+        with st.container(border=True):
+            st.markdown("**Pending changes**")
+            st.markdown("\n".join(f"- {line}" for line in describe_report(report)))
+            if st.button("Apply changes and replan", type="primary", key=f"apply_cfg_{version}"):
+                st.session_state.ui_previous_locations = entity_locations(state)
+                agent.state = new_state
+                st.session_state.last_result = agent.run_cycle()
+                _record_history(agent.state, st.session_state.last_result, "Settings changed")
+                st.session_state.settings_version = version + 1
+                st.session_state.settings_flash = describe_report(report)
+                st.session_state.settings_flash_diff = plan_diff(state, agent.state)
+                st.rerun()
+    elif report is not None:
+        st.caption("No pending changes.")
+
+    _section_label("Decision engine")
+    current = st.session_state.get("search_method", "astar")
+    columns = st.columns([2, 1])
+    method = columns[0].radio(
+        "Allocation search", list(SEARCH_METHODS), format_func=SEARCH_METHODS.get,
+        index=list(SEARCH_METHODS).index(current), horizontal=True, key="search_choice",
+    )
+    if method != current and columns[1].button("Use this method", key="apply_search"):
+        st.session_state.search_method = method
+        st.session_state.agent = Agent.with_project_modules(agent.state, search_method=method)
+        st.session_state.last_result = st.session_state.agent.run_cycle()
+        st.rerun()
+    st.caption(
+        "Both find the cheapest allocation; A* uses a heuristic to expand fewer states. "
+        "The method applies from the next decision cycle."
+    )
+
+    _section_label("Simulation")
+    columns = st.columns(2)
+    columns[0].download_button(
+        "Download hospital as scenario JSON",
+        data=json.dumps(state_to_scenario(state), indent=2),
+        file_name="hospital_scenario.json",
+        mime="application/json",
+        width="stretch",
+    )
+    if columns[1].button("Restart scenario from the beginning", width="stretch"):
+        st.session_state.pop("scenario_key", None)
+        st.rerun()
+
+
+def _load_scenario_source() -> tuple:
+    """Returns (bytes, display name) of the chosen scenario, or (None, None)."""
+    source_column, picker_column = st.columns([1, 2.4])
+    with source_column:
+        source = st.radio(
+            "Scenario source", ["Built-in demo", "Upload JSON"], horizontal=True,
+            key="scenario_source", label_visibility="collapsed",
+        )
+    with picker_column:
+        if source == "Built-in demo":
+            files = sorted(DEMO_SCENARIOS.glob("*.json"))
+            if not files:
+                st.warning("No built-in scenarios found in demo/scenarios/.")
+                return None, None
+            chosen = st.selectbox(
+                "Scenario", files, label_visibility="collapsed",
+                format_func=lambda path: path.stem.replace("_", " ").capitalize(),
+                key="scenario_builtin",
+            )
+            return chosen.read_bytes(), chosen.name
+        uploaded = st.file_uploader(
+            "Load a JSON scenario", type=["json"], label_visibility="collapsed",
+            help="The file must follow the format described in contracts.md.",
+        )
+        if uploaded is None:
+            return None, None
+        return uploaded.getvalue(), uploaded.name
+
+
 def main() -> None:
     st.set_page_config(
         page_title="Emergency Department Agent",
@@ -1408,19 +2195,15 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    uploaded_file = st.file_uploader(
-        "Load a JSON scenario",
-        type=["json"],
-        help="The file must follow the format described in contracts.md.",
-    )
-    if uploaded_file is None:
+    content, scenario_name = _load_scenario_source()
+    if content is None:
         st.info(
-            "Load a JSON scenario to start. Sample scenarios are in demo/scenarios/."
+            "Load a JSON scenario to start, or pick a built-in demo. "
+            "Sample scenarios are in demo/scenarios/."
         )
         _render_footer()
         return
 
-    content = uploaded_file.getvalue()
     try:
         scenario: Dict[str, Any] = json.loads(content.decode("utf-8"))
         initial_state = load_scenario_data(scenario)
@@ -1437,10 +2220,26 @@ def main() -> None:
     scenario_key = hashlib.sha256(content).hexdigest()
     if st.session_state.get("scenario_key") != scenario_key:
         st.session_state.scenario_key = scenario_key
-        st.session_state.agent = Agent.with_project_modules(initial_state)
+        # Opening animation in the 3D view: patients walk in from the
+        # entrance, doctors start at the triage desk.
+        st.session_state.ui_previous_locations = {
+            "patients": {},
+            "doctors": entity_locations(initial_state)["doctors"],
+        }
+        st.session_state.agent = Agent.with_project_modules(
+            initial_state,
+            search_method=st.session_state.get("search_method", "astar"),
+        )
         st.session_state.last_result = st.session_state.agent.run_cycle()
+        st.session_state.timeline = new_timeline()
+        _record_history(
+            st.session_state.agent.state, st.session_state.last_result, "Scenario loaded"
+        )
         st.session_state.pop("last_event_report", None)
-        st.session_state.pop("redirect_to_overview", None)
+        st.session_state.pop("redirect_to", None)
+        st.session_state["settings_version"] = (
+            st.session_state.get("settings_version", 0) + 1
+        )
 
     agent = st.session_state.agent
     state = agent.state
@@ -1449,7 +2248,7 @@ def main() -> None:
         f"""
         <div class="scenario-strip">
             <span class="scenario-live"><span class="scenario-dot"></span>Simulation running</span>
-            <span><strong>Scenario:</strong> {escape(uploaded_file.name)}</span>
+            <span><strong>Scenario:</strong> {escape(scenario_name)}</span>
             <span><strong>Simulation time:</strong> {state.time}</span>
             <span><strong>Patients:</strong> {len(state.patients)}</span>
         </div>
@@ -1457,8 +2256,9 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    if st.session_state.pop("redirect_to_overview", False):
-        st.session_state["app_step"] = "Overview"
+    redirect = st.session_state.pop("redirect_to", None)
+    if redirect in NAV_STEPS:
+        st.session_state["app_step"] = redirect
     if st.session_state.get("app_step") not in NAV_STEPS:
         st.session_state["app_step"] = "Overview"
 
@@ -1472,8 +2272,18 @@ def main() -> None:
 
     if step == "Overview":
         _render_overview(state, result)
+    elif step == "Dashboard":
+        _render_dashboard(state, result)
+    elif step == "Hospital 3D":
+        _render_hospital_3d(agent, state, result)
+    elif step == "Monitors":
+        _render_monitors(agent, state, result)
+    elif step == "Admit patient":
+        _render_admit(agent, state)
+    elif step == "Settings":
+        _render_settings(agent, state)
     elif step == "Patients":
-        _render_patients(state, result["requirements"])
+        _render_patients(state, result["requirements"], agent)
     elif step == "Resources":
         _render_resources(state)
     elif step == "Reasoning":

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink: #1f3346; --muted: #627589; --teal: #0b7a75; --line: #e1e8ee; --navy: #13293d;
+    --hr: #3ddc84; --spo2: #3fc9ff; --bp: #ff8a65; --screen: #0b141b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; color: var(--ink);
+    font-family: "Source Sans Pro", "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .wrap { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+    border-top: 4px solid var(--c); animation: rise .4s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  .head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+  .pid { font-size: 20px; font-weight: 800; color: var(--navy); }
+  .sub { color: var(--muted); font-size: 12.5px; flex: 1; }
+  .badge { color: #fff; background: var(--c); font-weight: 800; font-size: 12px; padding: 3px 10px; border-radius: 999px;
+    animation: pop .5s cubic-bezier(.3,1.6,.5,1) both .35s; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+  .screen { margin: 0 12px; background: var(--screen); border-radius: 10px; display: grid; grid-template-columns: 1fr 96px; overflow: hidden; }
+  .waves { display: grid; grid-template-rows: 48px 34px; padding: 4px 0 4px 6px; }
+  .waves div { position: relative; } .waves canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .nums { border-left: 1px solid #1c2c37; display: grid; }
+  .n { padding: 3px 9px; line-height: 1; display: flex; flex-direction: column; justify-content: center; }
+  .n i { font-style: normal; font-size: 9px; font-weight: 700; opacity: .85; } .n b { font-size: 21px; font-weight: 700; }
+  .n.bad b { color: #ff4d4d; animation: blink .9s steps(2, start) infinite; } @keyframes blink { to { opacity: .25; } }
+  .body { display: grid; grid-template-columns: 150px 1fr; gap: 14px; padding: 12px 14px 6px; align-items: center; }
+  svg { width: 150px; height: 92px; overflow: visible; }
+  .needle { transform-origin: 75px 80px; transition: transform 1.1s cubic-bezier(.2,.9,.25,1.1); }
+  .bars { display: grid; gap: 6px; }
+  .bar { display: grid; grid-template-columns: 62px 1fr 38px; gap: 8px; align-items: center; font-size: 12.5px; }
+  .bar span:first-child { font-weight: 700; color: var(--bc); }
+  .track { height: 8px; background: #edf1f5; border-radius: 999px; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: var(--bc); border-radius: 999px; transition: width .9s cubic-bezier(.2,.8,.2,1); }
+  .bar b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; }
+  .flags { padding: 4px 14px 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .flag { font-size: 12px; border-radius: 7px; padding: 3px 8px; background: #fdeeec; color: #9b2c20; border: 1px solid #f5cbc5;
+    animation: rise .35s both; animation-delay: var(--d); }
+  .flag.info { background: #ecf3fc; color: #24548a; border-color: #cfe0f4; }
+  .flag.ok { background: #ebf6f0; color: #1d6a4a; border-color: #cbe8d8; }
+  .err { padding: 16px; color: #9b2c20; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap"></div>
+<script type="application/json" id="payload">__PAYLOAD__</script>
+<script>
+(function () {
+  const d = JSON.parse(document.getElementById('payload').textContent);
+  const RISK = { Critical: '#c0392b', High: '#d9822b', Medium: '#3570b0', Low: '#23805a' };
+  const LABELS = ['Low', 'Medium', 'High', 'Critical'];
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const wrap = document.getElementById('wrap');
+  const v = d.vitals;
+  const proba = d.proba || null;
+  const top = proba ? LABELS.reduce((a, b) => (proba[b] > proba[a] ? b : a), 'Low') : null;
+  const color = top ? RISK[top] : '#9aa5ae';
+  wrap.style.setProperty('--c', color);
+
+  const bad = { hr: v.hr > 120 || v.hr < 50, spo2: v.spo2 < 90, bp: v.bp < 90 };
+  const flags = [];
+  if (v.spo2 < 90) flags.push(['SpO₂ ' + v.spo2 + '% — hypoxaemia', '']);
+  if (v.bp < 90) flags.push(['Systolic ' + v.bp + ' mmHg — hypotension', '']);
+  if (v.hr > 120) flags.push(['HR ' + v.hr + ' — tachycardia', '']);
+  if (v.hr < 50) flags.push(['HR ' + v.hr + ' — bradycardia', '']);
+  if (v.temp >= 39) flags.push(['Temp ' + v.temp.toFixed(1) + ' °C — high fever', '']);
+  if (v.resp_rate > 24) flags.push(['Resp. rate ' + v.resp_rate + ' — tachypnoea', '']);
+  const SPEC = { ChestPain: 'Cardiology', ShortnessOfBreath: 'Pulmonology', Headache: 'Neurology', Dizziness: 'Neurology', Trauma: 'Orthopedics + Radiology' };
+  d.symptoms.forEach(s => { if (SPEC[s]) flags.push([s + ' → ' + SPEC[s], 'info']); });
+  flags.push(['DL trend model joins after 3 readings', 'info']);
+  if (flags.length === 1 && !d.symptoms.length) flags.unshift(['Vitals within normal ranges', 'ok']);
+
+  // expected severity 0..1 drives the gauge needle
+  const severity = proba ? LABELS.reduce((s, l, i) => s + proba[l] * i, 0) / 3 : 0;
+
+  wrap.innerHTML = `
+    <div class="head"><div class="pid">${esc(d.id || 'New patient')}</div>
+      <div class="sub">${esc(d.age)} y · ${d.symptoms.length ? esc(d.symptoms.join(', ')) : 'no symptoms selected'}</div>
+      ${top ? `<span class="badge">ML: ${top} ${proba[top].toFixed(2)}</span>` : ''}</div>
+    <div class="screen">
+      <div class="waves"><div><canvas data-w="ecg"></canvas></div><div><canvas data-w="pleth"></canvas></div></div>
+      <div class="nums">
+        <div class="n ${bad.hr ? 'bad' : ''}" style="color:var(--hr)"><i>HR</i><b>${v.hr}</b></div>
+        <div class="n ${bad.spo2 ? 'bad' : ''}" style="color:var(--spo2)"><i>SpO₂</i><b>${v.spo2}</b></div>
+        <div class="n ${bad.bp ? 'bad' : ''}" style="color:var(--bp)"><i>SYS</i><b>${v.bp}</b></div>
+      </div>
+    </div>
+    ${d.error ? `<div class="err">${esc(d.error)}</div>` : `
+    <div class="body">
+      <svg viewBox="0 0 150 92" aria-label="Triage severity gauge">
+        <defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#23805a"/><stop offset=".38" stop-color="#3570b0"/><stop offset=".68" stop-color="#d9822b"/><stop offset="1" stop-color="#c0392b"/></linearGradient></defs>
+        <path d="M12 80 A63 63 0 0 1 138 80" fill="none" stroke="#edf1f5" stroke-width="13" stroke-linecap="round"/>
+        <path d="M12 80 A63 63 0 0 1 138 80" fill="none" stroke="url(#gg)" stroke-width="13" stroke-linecap="round" opacity=".9"/>
+        <g class="needle" id="needle" style="transform: rotate(-90deg)"><line x1="75" y1="80" x2="75" y2="27" stroke="#13293d" stroke-width="3.2" stroke-linecap="round"/></g>
+        <circle cx="75" cy="80" r="6.5" fill="#13293d"/>
+        <text x="75" y="91" text-anchor="middle" font-size="9" fill="#627589" font-weight="700" dy="0">ML TRIAGE</text>
+      </svg>
+      <div class="bars">${LABELS.slice().reverse().map(l => `
+        <div class="bar" style="--bc:${RISK[l]}"><span>${l}</span><div class="track"><div class="fill" data-w="${(proba[l] * 100).toFixed(0)}"></div></div><b>${proba[l].toFixed(2)}</b></div>`).join('')}
+      </div>
+    </div>`}
+    <div class="flags">${flags.map(([t, c], i) => `<span class="flag ${c}" style="--d:${200 + i * 70}ms">${esc(t)}</span>`).join('')}</div>`;
+
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.querySelectorAll('.fill').forEach(f => { f.style.width = f.dataset.w + '%'; });
+    const n = document.getElementById('needle'); if (n) n.style.transform = `rotate(${-90 + severity * 180}deg)`;
+  }));
+
+  // waveforms
+  const g = (x, c, w, a) => a * Math.exp(-((x - c) ** 2) / (2 * w * w));
+  const SH = { ecg: f => g(f, .16, .025, .12) + g(f, .34, .009, -.14) + g(f, .37, .011, 1) + g(f, .40, .010, -.28) + g(f, .62, .045, .3),
+               pleth: f => g(f, .22, .07, 1) + g(f, .45, .06, .38) };
+  const waves = [...document.querySelectorAll('canvas')].map(c => ({ c, ctx: c.getContext('2d'), k: c.dataset.w, x: 0, last: null, ph: 0 }));
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    for (const w of waves) {
+      const r = w.c.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+      const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+      if (w.c.width !== W || w.c.height !== H) { w.c.width = W; w.c.height = H; w.x = 0; w.last = null; }
+      const ctx = w.ctx, steps = Math.max(1, Math.round(70 * dt * dpr)), pad = 5 * dpr;
+      const amp = w.k === 'pleth' ? Math.max(.35, Math.min(1, (v.spo2 - 75) / 25)) : 1;
+      ctx.strokeStyle = w.k === 'ecg' ? '#3ddc84' : '#3fc9ff'; ctx.lineWidth = 1.6 * dpr; ctx.beginPath();
+      for (let s = 0; s < steps; s++) {
+        w.ph = (w.ph + (Math.max(20, v.hr) / 60) / (70 * dpr)) % 1;
+        const lo = w.k === 'ecg' ? -.3 : 0, val = SH[w.k](w.ph) * amp;
+        const y = H - pad - ((val - lo) / (1.05 - lo)) * (H - 2 * pad);
+        if (w.last !== null && w.x > 0) { ctx.moveTo(w.x - 1, w.last); ctx.lineTo(w.x, y); }
+        w.last = y; w.x++; if (w.x >= W) { w.x = 0; w.last = null; }
+      }
+      ctx.stroke(); ctx.clearRect(w.x + 1, 0, 14 * dpr, H);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
