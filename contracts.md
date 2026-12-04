@@ -236,6 +236,8 @@ HasSymptom(x,AbdominalPain) -> RequiresSpecialist(x,Surgery)
 HasSymptom(x,Trauma) -> RequiresSpecialist(x,Orthopedics)
 HasSymptom(x,AbdominalPain) -> RequiresRoom(x,Exam)
 HasSymptom(x,Trauma) -> RequiresRoom(x,Radiology)
+ML_Risk(x,Critical,p) AND DL_Risk(x,High,q) -> HighRisk(x)
+DL_Risk(x,Critical,p) -> HighRisk(x)
 ```
 
 En cas de divergence entre les prédictions ML et DL, la prédiction DL prime
@@ -245,6 +247,11 @@ Mise en œuvre (M2) : le fait auxiliaire `NoDLConflict(x)` est produit par la
 KB lorsqu'aucun `DL_Risk` n'existe pour `x` ou que le DL prédit aussi
 `Critical`. Ainsi un `ML_Risk(x,Critical,_)` contredit par le DL ne produit
 pas `CriticalRisk(x)`.
+
+Filet de sécurité (R18, R19) : un ML `Critical` contredit par un DL `High`
+donne au moins `HighRisk`, et un DL `Critical` sous le seuil de 0.8 donne
+`HighRisk` (urgent, lit ER, pas d'ICU). Un DL `Low` confiant continue de
+primer sur un ML `Critical`.
 
 ### Format de `get_requirements()` (M2 -> M5)
 

@@ -31,6 +31,14 @@ RULES_V1 = [
     # Symptômes -> salle
     "HasSymptom(x,AbdominalPain) -> RequiresRoom(x,Exam)",
     "HasSymptom(x,Trauma) -> RequiresRoom(x,Radiology)",
+    # Filet de sécurité ML/DL (ajoutés en fin de liste pour garder la
+    # numérotation R1-R17) : un signal sérieux ne doit jamais finir en Low.
+    # R18 : ML Critical contredit par un DL High -> au moins High (sinon un DL
+    #       High peu sûr, p <= 0.7, laissait le patient en Low).
+    "ML_Risk(x,Critical,p) AND DL_Risk(x,High,q) -> HighRisk(x)",
+    # R19 : DL Critical sous le seuil ICU (p <= 0.8) -> au moins High ; au-dessus,
+    #       R1 donne CriticalRisk, qui prime dans get_requirements.
+    "DL_Risk(x,Critical,p) -> HighRisk(x)",
 ]
 
 # Priorités partagées avec M5 (plus grand = plus urgent).

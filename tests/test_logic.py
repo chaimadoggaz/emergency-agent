@@ -102,6 +102,39 @@ def test_ml_critical_used_when_no_dl() -> None:
     assert "CriticalRisk(P9)" in derived
 
 
+def _risk(*facts: str) -> dict:
+    kb = KnowledgeBase()
+    kb.add_facts(["Patient(P9)", *facts])
+    kb.forward_chain()
+    return kb.get_requirements()["P9"]
+
+
+@pytest.mark.parametrize("dl_probability", ["0.6", "0.9"])
+def test_r18_ml_critical_vetoed_by_dl_high_stays_high(dl_probability: str) -> None:
+    # Before R18, an unsure DL High (p <= 0.7) left the patient at Low.
+    need = _risk("ML_Risk(P9,Critical,0.95)", f"DL_Risk(P9,High,{dl_probability})")
+    assert need["risk"] == "High"
+    assert need["urgent"] and need["bed"] == "ER" and not need["icu"]
+
+
+def test_r19_dl_critical_below_icu_threshold_is_high() -> None:
+    # Before R19, DL Critical at p <= 0.8 with an ML Low ended at Low.
+    need = _risk("ML_Risk(P9,Low,0.9)", "DL_Risk(P9,Critical,0.7)")
+    assert need["risk"] == "High"
+    assert need["urgent"] and not need["icu"]
+
+
+def test_confident_dl_critical_still_goes_to_icu() -> None:
+    need = _risk("ML_Risk(P9,Low,0.9)", "DL_Risk(P9,Critical,0.9)")
+    assert need["risk"] == "Critical" and need["icu"]
+
+
+def test_ml_critical_vetoed_by_confident_dl_low_stays_low() -> None:
+    # Recovering patient: DL keeps precedence, no safety net applies.
+    need = _risk("ML_Risk(P9,Critical,0.95)", "DL_Risk(P9,Low,0.9)")
+    assert need["risk"] == "Low"
+
+
 def test_reset_facts_removes_obsolete_facts() -> None:
     kb = KnowledgeBase()
     kb.add_facts(["Patient(P1)", "DL_Risk(P1,Critical,0.91)"])

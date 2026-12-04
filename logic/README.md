@@ -621,6 +621,8 @@ Defined in [rules.py](rules.py); rules are numbered in order.
 | R9 | `RequiresUrgentEvaluation(x) -> RequiresBed(x)` | **added**: `RequiresBed` existed with no rule producing it |
 | R10–R15 | symptom → `RequiresSpecialist(x,…)` | contract |
 | R16–R17 | symptom → `RequiresRoom(x,Exam\|Radiology)` | contract |
+| R18 | `ML_Risk(x,Critical,p) AND DL_Risk(x,High,q) -> HighRisk(x)` | **added**: safety net of the conflict policy (§10) |
+| R19 | `DL_Risk(x,Critical,p) -> HighRisk(x)` | **added**: a DL Critical below the ICU threshold is still urgent (§10) |
 
 Associated constants:
 
@@ -665,6 +667,50 @@ resolution work as usual.
 | `ML_Risk(P,Critical,0.95)`, `DL_Risk(P,Medium,0.7)` | **no** | blocked | not critical: DL takes precedence |
 | `ML_Risk(P,Critical,0.65)`, no DL | yes | no (0.65 ≤ 0.8) | not critical |
 | `ML_Risk(P,High,0.87)`, `DL_Risk(P,Critical,0.91)` | yes | no | **CriticalRisk** via R1 |
+| `ML_Risk(P,Critical,0.95)`, `DL_Risk(P,High,0.6)` | **no** | blocked | **HighRisk** via R18 (was Low) |
+| `ML_Risk(P,Low,0.9)`, `DL_Risk(P,Critical,0.7)` | yes | no | **HighRisk** via R19 (was Low) |
+| `ML_Risk(P,Critical,0.95)`, `DL_Risk(P,Low,0.9)` | **no** | blocked | Low: DL takes precedence (recovering patient) |
+
+**Safety net (R18, R19).** The veto removes the ML's Critical label, but it
+must not drop a serious patient to Low:
+
+- R18: ML says Critical and DL says High (at any confidence) → at least
+  High. Before, a DL High at p ≤ 0.7 satisfied neither R2 nor R4, so the
+  patient ended up Low.
+- R19: DL says Critical below the ICU threshold (p ≤ 0.8) → High (urgent,
+  ER bed, no ICU). Above 0.8, R1 still gives CriticalRisk.
+- A confident DL Low still overrides an ML Critical (typically a recovering
+  patient whose current reading still looks bad).
+
+**Why R19 needs no extra condition.** The DL returns a probability for each
+of the four levels; the KB only receives the largest one. When that is
+"Critical, p ≤ 0.8", the rest of the probability goes to High, not to
+Medium or Low: P(High) + P(Critical) ≥ 0.989 for every such prediction
+(108 of 6,000 fresh sequences). The model's doubt is "Critical or High?",
+never "Critical or Low?", so "at least High" is a safe conclusion on its own.
+
+Two alternatives were tested and rejected:
+
+- *Require the ML to agree (High or Critical).* When the ML says High with
+  p > 0.7, R3 already gives HighRisk, so R19 only matters when the ML says
+  Low or Medium. These are mostly deteriorating patients whose current
+  values still look acceptable: the ML sees the snapshot, the DL sees the
+  trend. Requiring agreement would cancel R19 in exactly those cases (38 of
+  102 in the evaluation, all truly High or Critical).
+- *Require a minimum DL confidence (p > 0.6).* It left 7 truly Critical
+  patients at Low or Medium.
+
+This property is checked by
+`test_unsure_critical_doubt_is_about_high_not_lower_levels` in
+[tests/test_dl.py](../tests/test_dl.py). If a retrained DL model starts
+hesitating between Critical and Low/Medium, that test fails. R19 should
+then check the probability explicitly: the agent adds a fact
+`DL_AtLeastHigh(x,q)` with q = P(High) + P(Critical), and the rule becomes
+`DL_Risk(x,Critical,p) AND DL_AtLeastHigh(x,q) AND q>0.7 -> HighRisk(x)`.
+
+Both rules were checked on 6,000 unseen patients run through ML and DL:
+truly Critical patients sent to Low/Medium dropped from 178 to 108, with no
+additional false alarms and no additional ICU use.
 
 Trace of a conflict:
 
