@@ -62,24 +62,14 @@ CHANGE_LABELS = {
     "resources_changed": "resource list changed",
     "resource_availability_changed": "a resource's availability changed",
     "assignments_changed": "assignments changed",
-    "time_changed": "simulation time advanced",
+    "time_changed": "clock advanced",
 }
 
 RISK_LEVELS = ("Critical", "High", "Medium", "Low")
 
-NAV_STEPS = [
-    "Overview",
-    "Dashboard",
-    "Hospital 3D",
-    "Monitors",
-    "Admit patient",
-    "Patients",
-    "Resources",
-    "Reasoning",
-    "Decision",
-    "Events",
-    "Settings",
-]
+# Order follows the demo story: see the state, act on it, then understand
+# the agent's response.
+NAV_STEPS = ["Overview", "Live", "Patients", "Admit", "Update", "Agent"]
 
 SEARCH_METHODS = {
     "astar": "A* (heuristic, faster)",
@@ -181,8 +171,10 @@ def _apply_app_styles() -> None:
             font-size: 1.15rem;
             font-weight: 700;
         }
-        [data-testid="stCaptionContainer"] {
+        [data-testid="stCaptionContainer"],
+        [data-testid="stCaptionContainer"] p {
             color: var(--muted);
+            font-size: 0.82rem;
         }
         .app-hero {
             display: flex;
@@ -254,13 +246,27 @@ def _apply_app_styles() -> None:
             background: #1f9f73;
             box-shadow: 0 0 0 3px #dcf2e8;
         }
-        .section-label {
-            margin: 1.4rem 0 0.55rem;
+        /* Type scale shared by every view:
+           section title 1.05rem · sub-heading 0.92rem · body 0.9rem · caption 0.82rem */
+        .section-head { margin: 1.7rem 0 0.7rem; }
+        .section-title {
+            color: var(--navy);
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            line-height: 1.3;
+        }
+        .section-caption {
+            margin-top: 0.15rem;
             color: var(--muted);
-            font-size: 0.72rem;
-            font-weight: 750;
-            letter-spacing: 0.09em;
-            text-transform: uppercase;
+            font-size: 0.82rem;
+            line-height: 1.45;
+        }
+        .sub-head {
+            margin: 0.3rem 0 0.4rem;
+            color: var(--navy);
+            font-size: 0.92rem;
+            font-weight: 650;
         }
         /* Navigation: horizontal radio rendered as a segmented control */
         div[role="radiogroup"]:has(> label) {
@@ -309,7 +315,7 @@ def _apply_app_styles() -> None:
             font-weight: 700;
         }
         .risk-card {
-            min-height: 108px;
+            min-height: 96px;
             padding: 0.9rem 1rem;
             border: 1px solid var(--line);
             border-left: 4px solid var(--risk);
@@ -323,19 +329,17 @@ def _apply_app_styles() -> None:
         .risk-heading {
             color: var(--risk);
             font-size: 0.82rem;
-            font-weight: 700;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
+            font-weight: 650;
         }
         .risk-count {
-            margin-top: 0.3rem;
+            margin-top: 0.25rem;
             color: var(--navy);
-            font-size: 1.85rem;
-            font-weight: 750;
-            line-height: 1.15;
+            font-size: 1.65rem;
+            font-weight: 700;
+            line-height: 1.2;
         }
         .risk-note {
-            margin-top: 0.15rem;
+            margin-top: 0.1rem;
             color: var(--muted);
             font-size: 0.78rem;
         }
@@ -346,7 +350,7 @@ def _apply_app_styles() -> None:
             gap: 0.5rem 0.8rem;
             margin: 0.1rem 0 0.8rem;
             color: var(--muted);
-            font-size: 0.86rem;
+            font-size: 0.82rem;
         }
         .queue-count {
             display: inline-flex;
@@ -358,104 +362,59 @@ def _apply_app_styles() -> None:
             color: var(--teal-dark);
             font-weight: 700;
         }
+        /* Queue cards: one body size (0.82rem), dark values, grey labels.
+           The risk colour is only on the left border and the risk badge. */
         .queue-card {
-            margin: 0 0 0.6rem;
-            padding: 0.7rem 0.8rem;
+            margin: 0 0 0.75rem;
+            padding: 0.85rem 1rem;
             border: 1px solid var(--line);
             border-left: 4px solid var(--risk);
             border-radius: 12px;
             background: var(--surface);
+            font-size: 0.82rem;
+            line-height: 1.45;
+            color: var(--ink);
         }
         .queue-card-header {
             display: flex;
             align-items: center;
-            gap: 0.55rem;
-        }
-        .queue-rank {
-            display: grid;
-            flex: 0 0 26px;
-            width: 26px;
-            height: 26px;
-            place-items: center;
-            border-radius: 7px;
-            background: var(--risk-bg);
-            color: var(--risk);
-            font-size: 0.72rem;
-            font-weight: 800;
-        }
-        .queue-patient {
-            display: flex;
-            flex: 1;
-            min-width: 0;
-            align-items: baseline;
             gap: 0.5rem;
+            margin-bottom: 0.55rem;
         }
         .queue-patient-id {
             color: var(--navy);
-            font-size: 0.98rem;
-            font-weight: 750;
+            font-size: 0.95rem;
+            font-weight: 700;
         }
         .queue-risk {
-            padding: 0.05rem 0.45rem;
+            padding: 0.05rem 0.5rem;
             border-radius: 999px;
             background: var(--risk-bg);
             color: var(--risk);
-            font-size: 0.7rem;
-            font-weight: 700;
-            white-space: nowrap;
-        }
-        .queue-priority {
-            color: var(--muted);
-            font-size: 0.75rem;
             font-weight: 650;
+        }
+        .queue-meta {
+            margin-left: auto;
+            color: var(--muted);
             white-space: nowrap;
         }
-        .queue-priority strong { color: var(--ink); }
-        .queue-section-label {
-            margin: 0.55rem 0 0.25rem;
-            color: var(--muted);
-            font-size: 0.66rem;
-            font-weight: 750;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
+        .queue-meta strong { color: var(--ink); font-weight: 650; }
+        .queue-row {
+            display: grid;
+            grid-template-columns: 5.6rem 1fr;
+            gap: 0.6rem;
+            padding: 0.35rem 0;
+            border-top: 1px solid var(--line);
         }
-        .queue-needs, .queue-assigned {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.3rem;
-            margin: 0;
-            padding: 0;
-            list-style: none;
-        }
-        .queue-need, .queue-resource {
-            display: inline-flex;
-            align-items: center;
-            margin: 0;
-            padding: 0.2rem 0.45rem;
-            border: 1px solid #efdcbc;
+        .queue-label { color: var(--muted); font-weight: 600; }
+        .queue-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+        .queue-chip {
+            padding: 0.05rem 0.45rem;
+            border: 1px solid var(--line);
             border-radius: 6px;
-            background: #fffaf1;
-            color: #7a521a;
-            font-size: 0.72rem;
-            line-height: 1.25;
+            background: var(--canvas);
         }
-        .queue-resource {
-            border-color: #cfe6dc;
-            background: #f0f8f4;
-            color: #22634b;
-        }
-        .queue-why {
-            color: var(--ink);
-            font-size: 0.76rem;
-            line-height: 1.4;
-        }
-        .queue-fixes {
-            margin: 0.3rem 0 0;
-            padding-left: 1.05rem;
-            color: var(--muted);
-            font-size: 0.72rem;
-            line-height: 1.4;
-        }
+        .queue-fixes { margin: 0.2rem 0 0; padding-left: 1rem; }
         .queue-fixes li { margin: 0.1rem 0; }
         .diff-chips {
             display: flex;
@@ -471,16 +430,6 @@ def _apply_app_styles() -> None:
             color: var(--ink);
             font-size: 0.76rem;
             font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        }
-        .queue-complete {
-            margin: 0;
-            padding: 0.25rem 0.5rem;
-            border: 1px solid #cfe6dc;
-            border-radius: 6px;
-            background: #f0f8f4;
-            color: #22634b;
-            font-size: 0.74rem;
-            font-weight: 600;
         }
         [data-testid="stDataFrame"] {
             overflow: hidden;
@@ -552,7 +501,7 @@ def _apply_app_styles() -> None:
             from { opacity: 0; transform: translateY(10px); }
         }
         .view-intro {
-            margin: 0.2rem 0 0.8rem;
+            margin: 0.6rem 0 0.4rem;
             color: var(--muted);
             font-size: 0.9rem;
             animation: fade-up 0.4s both;
@@ -576,10 +525,20 @@ def _apply_app_styles() -> None:
     )
 
 
-def _section_label(text: str) -> None:
+def _section(title: str, caption: str = "") -> None:
+    """Section heading with an optional one-line explanation (same look in every view)."""
+    note = f'<div class="section-caption">{escape(caption)}</div>' if caption else ""
     st.markdown(
-        f'<div class="section-label">{escape(text)}</div>',
+        f'<div class="section-head"><div class="section-title">{escape(title)}</div>'
+        f"{note}</div>",
         unsafe_allow_html=True,
+    )
+
+
+def _subhead(text: str, container: Any = None) -> None:
+    """Title of a chart, card or table inside a section."""
+    (container or st).markdown(
+        f'<div class="sub-head">{escape(text)}</div>', unsafe_allow_html=True
     )
 
 
@@ -630,10 +589,12 @@ def _event_description(event: dict, old_state: Any, new_state: Any) -> str:
     )
 
 
-def _render_patients(state: Any, requirements: dict, agent: Any = None) -> None:
-    _render_risk_summary(requirements)
-    _render_patient_queue(state, requirements)
-    st.subheader("Patient records")
+def _render_patients(state: Any, result: dict) -> None:
+    requirements = result["requirements"]
+    _intro(
+        "Every patient in the scenario, with the agent's risk estimate and the doctor, "
+        "bed and room they hold. To change vital signs or discharge a patient, use Update."
+    )
     rows = []
     for patient in state.patients.values():
         need = requirements.get(patient.id, {})
@@ -644,6 +605,7 @@ def _render_patients(state: Any, requirements: dict, agent: Any = None) -> None:
                 "Status": _patient_status(patient.status),
                 "Risk": need.get("risk", "-"),
                 "Priority": need.get("priority", "-"),
+                "Age": patient.age,
                 "Symptoms": ", ".join(patient.symptoms) or "-",
                 "Doctor": assignment.get("doctor") or "-",
                 "Bed": assignment.get("bed") or "-",
@@ -655,33 +617,7 @@ def _render_patients(state: Any, requirements: dict, agent: Any = None) -> None:
         return
 
     st.dataframe(rows, width="stretch", hide_index=True)
-    st.subheader("Vital signs")
-    selected_id = st.selectbox(
-        "Patient",
-        list(state.patients),
-        format_func=lambda patient_id: (
-            f"{patient_id} — "
-            f"{requirements.get(patient_id, {}).get('risk', 'no risk estimate')}"
-        ),
-        key="patient_detail",
-    )
-    patient = state.patients[selected_id]
-    details = st.columns(6)
-    details[0].metric("Age", patient.age)
-    details[1].metric("Heart rate", f"{patient.hr} bpm")
-    details[2].metric("Systolic BP", f"{patient.bp} mmHg")
-    details[3].metric("SpO₂", f"{patient.spo2}%")
-    details[4].metric("Temperature", f"{patient.temp} °C")
-    details[5].metric("Resp. rate", f"{patient.resp_rate} /min")
-    st.caption(
-        f"Symptoms of {selected_id}: "
-        f"{', '.join(patient.symptoms) or 'none reported'}"
-    )
-    if agent is not None:
-        if patient.status == "discharged":
-            st.caption(f"{selected_id} has been discharged.")
-        elif st.button(f"Discharge {selected_id} and replan", key=f"discharge_{selected_id}"):
-            _submit_event(agent, _discharge_event(state, selected_id), redirect="Patients")
+    _render_wait_chart(state, result)
 
 
 def _patient_status(status: str) -> str:
@@ -705,8 +641,7 @@ def _resource_type_label(resource_type: str) -> str:
 
 
 def _render_risk_summary(requirements: dict) -> None:
-    st.subheader("Estimated risk levels")
-    st.caption("Combined from the ML/DL predictions and the knowledge-base rules.")
+    _section("Estimated risk levels", "Combined from the ML/DL predictions and the knowledge-base rules.")
     counts = {
         risk: sum(need.get("risk") == risk for need in requirements.values())
         for risk in RISK_LEVELS
@@ -786,7 +721,7 @@ def _render_patient_queue(state: Any, requirements: dict) -> None:
             patient.id,
         )
     )
-    st.subheader("Waiting queue")
+    _section("Waiting queue")
     if not waiting:
         st.success("No patients are waiting.")
         return
@@ -796,7 +731,7 @@ def _render_patient_queue(state: Any, requirements: dict) -> None:
         f"""
         <div class="queue-summary">
             <span class="queue-count">{len(waiting)} {noun} waiting</span>
-            <span>Sorted by risk and computed priority. Each card shows the resources already held and those still missing.</span>
+            <span>Sorted by risk and computed priority. Each card shows what is still needed, what is already assigned and why the patient is waiting.</span>
         </div>
         """,
         unsafe_allow_html=True,
@@ -822,128 +757,44 @@ def _render_patient_queue(state: Any, requirements: dict) -> None:
                 )
                 if assignment.get(key)
             ]
-            missing_html = "".join(
-                f'<li class="queue-need">{escape(item)}</li>'
-                for item in missing
-            )
-            if not missing_html:
-                missing_html = (
-                    '<li class="queue-complete">'
-                    "All required resources are assigned"
-                    "</li>"
+            def chips(items: list) -> str:
+                return '<div class="queue-chips">' + "".join(
+                    f'<span class="queue-chip">{escape(item)}</span>' for item in items
+                ) + "</div>"
+
+            def row(label: str, value: str) -> str:
+                return (
+                    f'<div class="queue-row"><span class="queue-label">{label}</span>'
+                    f"<div>{value}</div></div>"
                 )
-            allocated_html = "".join(
-                f'<span class="queue-resource">{escape(item)}</span>'
-                for item in allocated
+
+            rows = row(
+                "Still needed",
+                chips(missing) if missing else "All required resources are assigned",
             )
-            allocated_section = (
-                f"""
-                <div class="queue-section-label">Already assigned</div>
-                <div class="queue-assigned">{allocated_html}</div>
-                """
-                if allocated_html
-                else ""
-            )
-            priority = escape(str(need.get("priority", "—")))
+            if allocated:
+                rows += row("Assigned", chips(allocated))
             reason = reasons.get(patient.id)
-            why_section = ""
             if reason:
-                fixes_html = "".join(
-                    f"<li>{escape(fix)}</li>" for fix in reason["fixes"]
+                fixes_html = "".join(f"<li>{escape(fix)}</li>" for fix in reason["fixes"])
+                rows += row(
+                    "Why waiting",
+                    escape(reason["summary"])
+                    + (f'<ul class="queue-fixes">{fixes_html}</ul>' if fixes_html else ""),
                 )
-                why_section = (
-                    '<div class="queue-section-label">Why waiting</div>'
-                    f'<div class="queue-why">{escape(reason["summary"])}</div>'
-                    + (f'<ul class="queue-fixes">{fixes_html}</ul>' if fixes_html else "")
-                )
+            priority = escape(str(need.get("priority", "—")))
             with column:
                 st.markdown(
-                    f"""
-                    <div class="queue-card risk-{risk_class}">
-                        <div class="queue-card-header">
-                            <span class="queue-rank">{row_start + offset + 1:02d}</span>
-                            <div class="queue-patient">
-                                <div class="queue-patient-id">{escape(patient.id)}</div>
-                                <div class="queue-risk">{escape(risk)}</div>
-                            </div>
-                            <span class="queue-priority">Priority <strong>{priority}</strong></span>
-                        </div>
-                        <div class="queue-section-label">Still needed</div>
-                        <ul class="queue-needs">{missing_html}</ul>
-                        {allocated_section}{why_section}
-                    </div>
-                    """,
+                    f"""<div class="queue-card risk-{risk_class}">
+<div class="queue-card-header">
+<span class="queue-patient-id">{escape(patient.id)}</span>
+<span class="queue-risk">{escape(risk)}</span>
+<span class="queue-meta">#{row_start + offset + 1} · Priority <strong>{priority}</strong></span>
+</div>
+{rows}
+</div>""",
                     unsafe_allow_html=True,
                 )
-
-
-def _resource_groups(state: Any) -> Dict[str, Dict[str, Any]]:
-    return {
-        "Doctors": state.doctors,
-        "Nurses": state.nurses,
-        "Beds": state.beds,
-        "Equipment": state.equipment,
-        "Rooms": state.rooms,
-    }
-
-
-def _resource_kind(resource: Any) -> str:
-    return getattr(resource, "specialty", getattr(resource, "type", "General"))
-
-
-def _render_resources(state: Any) -> None:
-    groups = _resource_groups(state)
-    categories = [name for name, items in groups.items() if items]
-    if not categories:
-        st.info("No resources in this scenario.")
-        return
-
-    st.subheader("Resource dashboard")
-    st.caption(
-        "Availability by category and type. Assigned resources show the "
-        "patient holding them."
-    )
-    patient_by_resource = {
-        resource_id: patient_id
-        for patient_id, assignment in state.assignments.items()
-        for resource_id in assignment.values()
-        if resource_id is not None
-    }
-    tabs = st.tabs(categories)
-    for tab, category in zip(tabs, categories):
-        with tab:
-            resources = groups[category]
-            grouped: Dict[str, list] = {}
-            for resource in resources.values():
-                grouped.setdefault(_resource_kind(resource), []).append(resource)
-
-            columns = st.columns(min(4, len(grouped)))
-            for index, (group, items) in enumerate(sorted(grouped.items())):
-                available = sum(resource.available for resource in items)
-                columns[index % len(columns)].metric(
-                    f"{_resource_type_label(group)} · free / total",
-                    f"{available} / {len(items)}",
-                    delta=f"{len(items) - available} in use",
-                    delta_color="off",
-                )
-
-            rows = []
-            for resource in resources.values():
-                patient_id = patient_by_resource.get(resource.id)
-                rows.append(
-                    {
-                        "Resource": resource.id,
-                        "Type": _resource_type_label(_resource_kind(resource)),
-                        "Status": (
-                            f"Assigned to {patient_id}"
-                            if patient_id
-                            else "Free"
-                            if resource.available
-                            else "Unavailable"
-                        ),
-                    }
-                )
-            st.dataframe(rows, width="stretch", hide_index=True)
 
 
 def _render_reasoning(agent: Agent, result: dict) -> None:
@@ -959,16 +810,14 @@ def _render_reasoning(agent: Agent, result: dict) -> None:
     for conflict in kb.conflicts:
         st.warning(conflict)
 
-    st.subheader("Risk predictions")
-    st.caption("Facts produced by the ML and DL models and added to the knowledge base.")
+    _section("Risk predictions", "Facts produced by the ML and DL models and added to the knowledge base.")
     predictions = result["predictions"]
     if predictions:
         st.code("\n".join(predictions), language="text")
     else:
         st.info("No predictions for the current state.")
 
-    st.subheader("Derived conclusions")
-    st.caption("Obtained by forward chaining over the rules until a fixed point.")
+    _section("Derived conclusions", "Obtained by forward chaining over the rules until a fixed point.")
     if derived:
         st.code("\n".join(derived), language="text")
     else:
@@ -1030,7 +879,7 @@ def _render_decision(state: Any, result: dict) -> None:
     requirements = result["requirements"]
     allocation = result["allocation"]
     execution = result.get("execution", {})
-    st.subheader("Inferred needs")
+    _section("Inferred needs")
     if requirements:
         rows = [
             {
@@ -1051,15 +900,14 @@ def _render_decision(state: Any, result: dict) -> None:
     else:
         st.info("No needs inferred.")
 
-    st.subheader(
-        "Applied assignments" if execution.get("executed") else "Proposed allocation"
-    )
+    _section("Applied assignments" if execution.get("executed") else "Proposed allocation")
     assignments = _allocation_rows(allocation)
     if assignments:
         summary = st.columns(4)
         summary[0].metric("Cost", allocation.get("cost", "-"))
         summary[1].metric("States expanded", allocation.get("expanded", "-"))
-        summary[2].metric("Method", allocation.get("method", "-"))
+        method = allocation.get("method", "-")
+        summary[2].metric("Method", {"astar": "A*", "ucs": "Uniform-cost"}.get(method, method))
         summary[3].metric("Unallocated", len(allocation.get("unallocated", [])))
         st.dataframe(assignments, width="stretch", hide_index=True)
         if allocation.get("unallocated"):
@@ -1070,9 +918,7 @@ def _render_decision(state: Any, result: dict) -> None:
     else:
         st.info("No allocation produced.")
 
-    st.subheader(
-        "Executed plan" if execution.get("executed") else "Plan and validation"
-    )
+    _section("Executed plan" if execution.get("executed") else "Plan and validation")
     plan = result["plan"]
     if plan:
         st.code(_numbered(plan), language="text")
@@ -1090,15 +936,15 @@ def _render_decision(state: Any, result: dict) -> None:
             st.error(reason)
 
 
-def _render_last_event_report(state: Any) -> None:
+def _render_last_event_summary() -> None:
+    """What the last event changed; the plan comparison lives in the Agent view."""
     report = st.session_state.get("last_event_report")
     if not report:
         return
 
-    st.subheader("Last event and replanning")
-    st.info(
-        f"**{EVENT_LABELS[report['event']['type']]}** · "
-        f"time {report['event']['time']}"
+    _section(
+        "Last event",
+        f"{EVENT_LABELS[report['event']['type']]} · tick {report['event']['time']}",
     )
     st.markdown(report["description"])
     _render_plan_diff(report.get("plan_diff"))
@@ -1110,6 +956,17 @@ def _render_last_event_report(state: Any) -> None:
     if detected:
         st.caption("Detected changes: " + "; ".join(detected) + ".")
 
+
+def _render_replanning_report(state: Any) -> None:
+    report = st.session_state.get("last_event_report")
+    if not report:
+        st.info("No event yet. Admit, discharge or update a patient to see the agent replan.")
+        return
+
+    st.caption(
+        f"Triggered by **{EVENT_LABELS[report['event']['type']]}** "
+        f"at tick {report['event']['time']}."
+    )
     old_plan_validation = report["previous_plan_validation"]
     if old_plan_validation is not None:
         old_valid, old_reason = old_plan_validation
@@ -1120,20 +977,20 @@ def _render_last_event_report(state: Any) -> None:
 
     columns = st.columns(2)
     previous_executed = report.get("previous_execution", {}).get("executed")
-    columns[0].markdown(
-        "**Previous plan (already executed)**"
-        if previous_executed
-        else "**Previous plan**"
+    _subhead(
+        "Previous plan (already executed)" if previous_executed else "Previous plan",
+        columns[0],
     )
     if report["previous_plan"]:
         columns[0].code(_numbered(report["previous_plan"]), language="text")
     else:
         columns[0].caption("No previous plan.")
 
-    columns[1].markdown(
-        "**New plan (executed)**"
+    _subhead(
+        "New plan (executed)"
         if report.get("new_execution", {}).get("executed")
-        else "**New plan (recomputed)**"
+        else "New plan (recomputed)",
+        columns[1],
     )
     if report["new_plan"]:
         columns[1].code(_numbered(report["new_plan"]), language="text")
@@ -1152,28 +1009,45 @@ def _render_last_event_report(state: Any) -> None:
 
     allocation_rows = _allocation_rows(report["new_allocation"], state)
     if allocation_rows:
-        st.markdown("**New allocation**")
+        _subhead("New allocation")
         st.dataframe(allocation_rows, width="stretch", hide_index=True)
 
 
-def _render_event_form(agent: Agent, state: Any) -> None:
-    st.subheader("Simulate an event")
-    st.caption(
-        "Each event updates the environment; the agent then re-runs its "
-        "perception, reasoning and planning cycle."
+def _render_agent(agent: Agent, state: Any, result: dict) -> None:
+    section = st.segmented_control(
+        "Agent", ["Decision", "Replanning", "Reasoning"], default="Decision",
+        required=True, key="agent_section", label_visibility="collapsed",
     )
-    tab_labels = {
-        "NEW_PATIENT": "New patient",
-        "RESOURCE_UNAVAILABLE": "Resource unavailable",
-        "RESOURCE_AVAILABLE": "Resource available",
-        "VITALS_UPDATE": "Vital signs",
-        "PATIENT_DISCHARGED": "Discharge",
-    }
-    tabs = st.tabs(list(tab_labels.values()) + ["Import JSON"])
-    for tab, event_type in zip(tabs, tab_labels):
-        with tab:
-            _render_event_form_for_type(agent, state, event_type)
-    with tabs[-1]:
+    if section == "Decision":
+        _intro(
+            "The needs the agent inferred, then the allocation and plan it chose, and the "
+            "search method used to find the allocation."
+        )
+        _render_decision(state, result)
+        _render_search_method(agent)
+    elif section == "Replanning":
+        _intro("How the plan changed after the last event.")
+        _render_replanning_report(state)
+    else:
+        _intro("The facts, rules and inferences behind the agent's conclusions.")
+        _render_reasoning(agent, result)
+
+
+def _render_update(agent: Agent, state: Any, result: dict) -> None:
+    section = st.segmented_control(
+        "Update", ["Patient", "Resources", "Import event"], default="Patient",
+        required=True, key="update_section", label_visibility="collapsed",
+    )
+    if section == "Patient":
+        _intro(
+            "Change a patient's vital signs or discharge them. The agent then re-runs "
+            "its perception, reasoning and planning cycle."
+        )
+        _render_patient_update(agent, state, result)
+    elif section == "Resources":
+        _render_resources_editor(agent, state)
+    else:
+        _intro("Apply any event (admission, vitals, discharge, resource change) from a JSON file.")
         _render_event_import(agent, state)
 
 
@@ -1292,201 +1166,86 @@ def _render_event_import(agent: Agent, state: Any) -> None:
         _submit_event(agent, event)
 
 
-def _render_event_form_for_type(
-    agent: Agent, state: Any, selected_event: str
-) -> None:
-    groups = _resource_groups(state)
-    category_resources = {}
-    if selected_event in {"RESOURCE_UNAVAILABLE", "RESOURCE_AVAILABLE"}:
-        categories = [name for name, items in groups.items() if items]
-        if not categories:
-            st.warning("There are no resources to modify.")
-            return
-        category = st.selectbox(
-            "Resource category",
-            categories,
-            key=f"event_resource_category_{selected_event}",
+def _render_patient_update(agent: Agent, state: Any, result: dict) -> None:
+    active = {
+        patient_id: patient
+        for patient_id, patient in state.patients.items()
+        if patient.status != "discharged"
+    }
+    if not active:
+        st.info("No active patient to update.")
+        return
+    requirements = result["requirements"]
+    # Outside the form: changing patient reloads their current vitals.
+    p = active[
+        st.selectbox(
+            "Patient",
+            list(active),
+            format_func=lambda item: (
+                f"{item} — {_patient_status(active[item].status)} · "
+                f"{requirements.get(item, {}).get('risk', 'no risk estimate')}"
+                + (
+                    " · holds " + ", ".join(
+                        v for v in state.assignments.get(item, {}).values() if v
+                    )
+                    if state.assignments.get(item)
+                    else ""
+                )
+            ),
+            key="event_patient_VITALS_UPDATE",
         )
-        category_resources = groups[category]
-        assigned_resource_ids = {
-            resource_id
-            for assignment in state.assignments.values()
-            for resource_id in assignment.values()
-            if resource_id is not None
-        }
+    ]
 
-    vitals_patient = None
-    if selected_event == "VITALS_UPDATE":
-        # Outside the form: changing patient reloads their current vitals.
-        active = {
-            patient_id: patient
-            for patient_id, patient in state.patients.items()
-            if patient.status != "discharged"
-        }
-        if not active:
-            st.info("No active patient to update.")
-            return
-        vitals_patient = active[
-            st.selectbox(
-                "Patient",
-                list(active),
-                format_func=lambda item: (
-                    f"{item} — {_patient_status(active[item].status)} | "
-                    f"HR {active[item].hr}, SBP {active[item].bp}, "
-                    f"SpO₂ {active[item].spo2}%"
-                ),
-                key="event_patient_VITALS_UPDATE",
-            )
-        ]
-
-    with st.form(f"event_form_{selected_event}"):
-        event_time = st.number_input(
-            "Simulation time",
+    vitals_column, discharge_column = st.columns([2.4, 1], gap="medium")
+    with vitals_column, st.form("event_form_VITALS_UPDATE", border=True):
+        _subhead("Update vital signs")
+        # Defaults = the selected patient's current vitals.
+        columns = st.columns(3)
+        update_hr = _vital_input(columns[0], "Heart rate", "hr", p.hr, f"upd_hr_{p.id}")
+        update_bp = _vital_input(columns[1], "Systolic BP", "bp", p.bp, f"upd_bp_{p.id}")
+        update_spo2 = _vital_input(columns[2], "SpO₂", "spo2", p.spo2, f"upd_spo2_{p.id}")
+        columns = st.columns(3)
+        update_temp = _vital_input(
+            columns[0], "Temperature", "temp", p.temp, f"upd_temp_{p.id}"
+        )
+        update_resp = _vital_input(
+            columns[1], "Resp. rate", "resp_rate", p.resp_rate, f"upd_resp_{p.id}"
+        )
+        event_time = columns[2].number_input(
+            "Event tick",
             min_value=state.time,
             value=state.time + 1,
             step=1,
-            key=f"event_time_{selected_event}",
+            key="event_time_VITALS_UPDATE",
         )
-
-        if selected_event == "NEW_PATIENT":
-            columns = st.columns([1, 1, 3])
-            patient_id = columns[0].text_input("Patient ID", value="")
-            patient_age = _vital_input(columns[1], "Age", "age", 50, "new_age")
-            symptoms = columns[2].multiselect("Symptoms", SYMPTOMS)
-            columns = st.columns(5)
-            patient_hr = _vital_input(columns[0], "Heart rate", "hr", 90, "new_hr")
-            patient_bp = _vital_input(columns[1], "Systolic BP", "bp", 120, "new_bp")
-            patient_spo2 = _vital_input(columns[2], "SpO₂", "spo2", 98, "new_spo2")
-            patient_temp = _vital_input(columns[3], "Temperature", "temp", 37.0, "new_temp")
-            patient_resp = _vital_input(
-                columns[4], "Resp. rate", "resp_rate", 16, "new_resp"
-            )
-        elif selected_event in {"RESOURCE_UNAVAILABLE", "RESOURCE_AVAILABLE"}:
-            if selected_event == "RESOURCE_UNAVAILABLE":
-                candidates = {
-                    resource_id: resource
-                    for resource_id, resource in category_resources.items()
-                    if resource.available or resource_id in assigned_resource_ids
-                }
-                state_label = "available or assigned"
-            else:
-                candidates = {
-                    resource_id: resource
-                    for resource_id, resource in category_resources.items()
-                    if not resource.available
-                    and resource_id not in assigned_resource_ids
-                }
-                state_label = "unavailable and unassigned"
-            if candidates:
-                holders = {
-                    assigned_id: patient_id
-                    for patient_id, assignment in state.assignments.items()
-                    for assigned_id in assignment.values()
-                }
-                resource_id = st.selectbox(
-                    f"Resource ({state_label})",
-                    list(candidates),
-                    format_func=lambda item: (
-                        f"{item} — ⚠ assigned to {holders[item]}: this patient "
-                        "will return to the waiting queue"
-                        if item in holders
-                        else f"{item} — {state_label}"
-                    ),
-                    key=f"event_resource_{selected_event}",
-                )
-            else:
-                resource_id = None
-                st.info(f"No {state_label} resource in this category.")
-        elif selected_event == "VITALS_UPDATE":
-            # Defaults = the selected patient's current vitals.
-            patient_id = vitals_patient.id
-            p = vitals_patient
-            columns = st.columns(5)
-            update_hr = _vital_input(columns[0], "Heart rate", "hr", p.hr, f"upd_hr_{p.id}")
-            update_bp = _vital_input(columns[1], "Systolic BP", "bp", p.bp, f"upd_bp_{p.id}")
-            update_spo2 = _vital_input(
-                columns[2], "SpO₂", "spo2", p.spo2, f"upd_spo2_{p.id}"
-            )
-            update_temp = _vital_input(
-                columns[3], "Temperature", "temp", p.temp, f"upd_temp_{p.id}"
-            )
-            update_resp = _vital_input(
-                columns[4], "Resp. rate", "resp_rate",
-                p.resp_rate, f"upd_resp_{p.id}"
-            )
-        else:
-            candidates = {
-                patient_id: patient
-                for patient_id, patient in state.patients.items()
-                if patient.status != "discharged"
-            }
-            if candidates:
-                patient_id = st.selectbox(
-                    "Patient to discharge",
-                    list(candidates),
-                    format_func=lambda item: (
-                        f"{item} — {_patient_status(candidates[item].status)}"
-                    ),
-                    key="event_patient_PATIENT_DISCHARGED",
-                )
-            else:
-                patient_id = None
-                st.info("No patient to discharge.")
-
         submitted = st.form_submit_button(
-            "Apply and replan",
-            key=f"submit_event_{selected_event}",
+            "Apply vitals and replan", type="primary", key="submit_event_VITALS_UPDATE"
         )
+    with discharge_column, st.container(border=True):
+        _subhead("Discharge")
+        st.caption(
+            f"{p.id} leaves; their doctor, bed and room are released and the agent "
+            "reallocates them to the waiting queue."
+        )
+        if st.button(f"Discharge {p.id} and replan", key="discharge_go", width="stretch"):
+            _submit_event(agent, _discharge_event(state, p.id), redirect="Live")
 
-    if not submitted:
-        return
-
-    if selected_event == "NEW_PATIENT":
-        if not patient_id.strip():
-            st.error("Enter a patient ID.")
-            return
-        payload = {
-            "patient": {
-                "id": patient_id.strip(),
-                "age": int(patient_age),
-                "hr": int(patient_hr),
-                "bp": int(patient_bp),
-                "spo2": int(patient_spo2),
-                "temp": float(patient_temp),
-                "resp_rate": int(patient_resp),
-                "symptoms": symptoms,
-                "vitals_history": [],
-            }
-        }
-    elif selected_event in {"RESOURCE_UNAVAILABLE", "RESOURCE_AVAILABLE"}:
-        if resource_id is None:
-            st.error("No resource matches this action.")
-            return
-        payload = {"resource": resource_id}
-    elif selected_event == "VITALS_UPDATE":
-        if patient_id is None:
-            st.error("No patient to update.")
-            return
-        payload = {
-            "patient_id": patient_id,
-            "hr": int(update_hr),
-            "bp": int(update_bp),
-            "spo2": int(update_spo2),
-            "temp": float(update_temp),
-            "resp_rate": int(update_resp),
-        }
-    else:
-        if patient_id is None:
-            st.error("No patient to discharge.")
-            return
-        payload = {"patient_id": patient_id}
-
-    event = {
-        "type": selected_event,
-        "time": int(event_time),
-        "payload": payload,
-    }
-    _submit_event(agent, event)
+    if submitted:
+        _submit_event(
+            agent,
+            {
+                "type": "VITALS_UPDATE",
+                "time": int(event_time),
+                "payload": {
+                    "patient_id": p.id,
+                    "hr": int(update_hr),
+                    "bp": int(update_bp),
+                    "spo2": int(update_spo2),
+                    "temp": float(update_temp),
+                    "resp_rate": int(update_resp),
+                },
+            },
+        )
 
 
 def _event_short_label(event: dict) -> str:
@@ -1510,7 +1269,7 @@ def _render_plan_diff(diff: Any) -> None:
     """What the event / configuration change did to patients and resources."""
     if not diff:
         return
-    st.markdown("**What changed**")
+    _subhead("What changed")
     if not diff["patients"] and not diff["handoffs"]:
         st.caption("No patient changed status and no resource changed hands.")
         return
@@ -1523,35 +1282,13 @@ def _render_plan_diff(diff: Any) -> None:
         st.dataframe(diff["patients"], width="stretch", hide_index=True)
 
 
-def _render_why_waiting_list(state: Any, requirements: dict) -> None:
-    """Compact list of blocked patients, used below the 3D view."""
-    reasons = waiting_reasons(state, requirements)
-    if not reasons:
-        return
-    ordered = sorted(
-        reasons.items(), key=lambda item: (-_risk_order(item[1]["risk"]), item[0])
-    )
-    noun = "patient is" if len(reasons) == 1 else "patients are"
-    with st.expander(f"Why {len(reasons)} {noun} still waiting", expanded=False):
-        for patient_id, reason in ordered:
-            st.markdown(f"**{patient_id}** · {reason['risk']} — {reason['summary']}")
-            for fix in reason["fixes"]:
-                st.caption(f"→ {fix}")
-
-
 # Categorical slots 1-4 of the reference data-viz palette (fixed order).
 SERIES_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 RISK_COLORS = {"Critical": "#c0392b", "High": "#c96a00", "Medium": "#3570b0", "Low": "#23805a"}
 
 
-def _fmt_pct(value: Any) -> str:
-    return "n/a" if value is None else f"{value:.0f}%"
-
-
-def _pct_delta(now: Any, before: Any) -> Any:
-    if now is None or before is None or now == before:
-        return None
-    return f"{now - before:+.0f} pts"
+def _ticks(value: Any) -> str:
+    return f"{value:g} tick" + ("" if value == 1 else "s")
 
 
 def _int_delta(now: Any, before: Any) -> Any:
@@ -1574,27 +1311,21 @@ def _chart_axis_config(chart: Any) -> Any:
     )
 
 
-def _render_dashboard(state: Any, result: dict) -> None:
-    import altair as alt
-
+def _timeline_snapshots(state: Any, result: dict) -> tuple:
+    """(latest snapshot, previous snapshot or {}, all snapshots) of the history."""
     timeline = st.session_state.setdefault("timeline", new_timeline())
     if not timeline["snapshots"]:
         _record_history(state, result, "Current state")
     snapshots = timeline["snapshots"]
-    now = snapshots[-1]
-    before = snapshots[-2] if len(snapshots) > 1 else None
+    previous = snapshots[-2] if len(snapshots) > 1 else {}
+    return snapshots[-1], previous, snapshots
 
-    _intro(
-        "Key indicators of the department, recorded after every decision cycle (scenario "
-        "load, each event and each settings change). Waits are measured in simulation "
-        "time units, from arrival until treatment starts. Deltas compare with the "
-        "previous cycle."
-    )
-    previous = before or {}
-    _section_label("Patient flow")
-    flow = st.columns(4)
+
+def _render_flow_metrics(state: Any, result: dict) -> None:
+    now, previous, _ = _timeline_snapshots(state, result)
+    flow = st.columns(5)
     flow[0].metric(
-        "Waiting now", now["Waiting"],
+        "Waiting", now["Waiting"],
         delta=_int_delta(now["Waiting"], previous.get("Waiting")), delta_color="inverse",
     )
     flow[1].metric(
@@ -1604,31 +1335,35 @@ def _render_dashboard(state: Any, result: dict) -> None:
         help="Waiting patients estimated Critical or High risk. Should stay at 0.",
     )
     flow[2].metric(
-        "Average wait to treatment", f"{now['avg_wait']:g} t",
-        delta=_int_delta(now["avg_wait"], previous.get("avg_wait")), delta_color="inverse",
-        help="Mean of (treatment start − arrival) over patients treated so far.",
+        "Under treatment", now["Under treatment"],
+        delta=_int_delta(now["Under treatment"], previous.get("Under treatment")),
+        delta_color="off",
     )
     flow[3].metric(
-        "Longest current wait", f"{now['longest_wait']} t",
+        "Average wait to treatment", _ticks(now["avg_wait"]),
+        delta=_int_delta(now["avg_wait"], previous.get("avg_wait")), delta_color="inverse",
+        help="Mean of (treatment start − arrival), in ticks, over patients treated so far.",
+    )
+    flow[4].metric(
+        "Longest current wait", _ticks(now["longest_wait"]),
         delta=_int_delta(now["longest_wait"], previous.get("longest_wait")),
         delta_color="inverse",
     )
-    _section_label("Capacity in use (of in-service units)")
-    capacity_keys = ["ICU beds", "ER beds", "Doctors", "Rooms"]
-    capacity = st.columns(4)
-    for column, key in zip(capacity, capacity_keys):
-        column.metric(
-            key, _fmt_pct(now[key]), delta=_pct_delta(now[key], previous.get(key)),
-            delta_color="off",
-        )
 
+
+def _render_trends(state: Any, result: dict) -> None:
+    import altair as alt
+
+    _, _, snapshots = _timeline_snapshots(state, result)
+    capacity_keys = ["ICU beds", "ER beds", "Doctors", "Rooms"]
     frame = pd.DataFrame(snapshots)
-    frame["cycle"] = frame.apply(lambda r: f"{r['step']} · t{r['time']} · {r['event']}", axis=1)
+    frame["cycle"] = frame.apply(lambda r: f"{r['step']} · tick {r['time']} · {r['event']}", axis=1)
     if len(snapshots) == 1:
         st.caption(
-            "Only one cycle recorded so far — admit, discharge or change resources to "
-            "build the history."
+            "Only one decision cycle recorded so far. Admit, update or discharge a "
+            "patient, or change resources, to build the history."
         )
+        return
 
     left, right = st.columns(2)
     statuses = ["Under treatment", "Waiting", "Transferred to ICU", "Discharged"]
@@ -1657,7 +1392,7 @@ def _render_dashboard(state: Any, result: dict) -> None:
         .properties(height=280)
     )
     with left:
-        st.markdown("**Patients by status**")
+        _subhead("Patients by status")
         st.altair_chart(_chart_axis_config(status_chart), width="stretch")
 
     capacity_long = frame.melt(
@@ -1683,14 +1418,32 @@ def _render_dashboard(state: Any, result: dict) -> None:
         + base.mark_point(filled=True, size=70, stroke="#ffffff", strokeWidth=2, opacity=1)
     ).properties(height=280)
     with right:
-        st.markdown("**Capacity in use**")
+        _subhead("Capacity in use (%)")
         st.altair_chart(_chart_axis_config(capacity_chart), width="stretch")
 
+    with st.expander("History table"):
+        table = frame[
+            ["step", "time", "event", "Waiting", "Under treatment", "Transferred to ICU",
+             "Discharged", "urgent_waiting", "avg_wait", "longest_wait", *capacity_keys]
+        ].rename(
+            columns={
+                "step": "Cycle", "time": "Tick", "event": "Trigger",
+                "urgent_waiting": "Critical/High waiting", "avg_wait": "Avg wait",
+                "longest_wait": "Longest wait",
+            }
+        )
+        st.dataframe(table, width="stretch", hide_index=True)
+
+
+def _render_wait_chart(state: Any, result: dict) -> None:
+    import altair as alt
+
+    timeline = st.session_state.setdefault("timeline", new_timeline())
     waits = pd.DataFrame(wait_rows(timeline, state, result["requirements"]))
-    st.markdown("**Wait per patient**")
-    st.caption(
-        "Treated: time from arrival to start of treatment. Still waiting: time so far "
-        "(lighter bars). Colour shows the estimated risk."
+    _section(
+        "Wait per patient",
+        "Treated: ticks from arrival to start of treatment. Still waiting: ticks so far "
+        "(lighter bars). Colour shows the estimated risk.",
     )
     if waits.empty:
         st.caption("No patients yet.")
@@ -1698,17 +1451,17 @@ def _render_dashboard(state: Any, result: dict) -> None:
         risks = [r for r in RISK_COLORS if r in set(waits["Risk"])]
         waits["label"] = waits["Patient"] + " · " + waits["Risk"]
         waits["value"] = waits.apply(
-            lambda r: f"{r['Wait']} t" + (" · still waiting" if r["Phase"] == "Still waiting" else ""),
+            lambda r: _ticks(r["Wait"]) + (" · still waiting" if r["Phase"] == "Still waiting" else ""),
             axis=1,
         )
         max_wait = max(1, int(waits["Wait"].max()))
         wait_base = alt.Chart(waits).encode(
             y=alt.Y("label:N", title=None,
                     sort=alt.EncodingSortField("Wait", order="descending")),
-            x=alt.X("Wait:Q", title="Wait (simulation time units)",
+            x=alt.X("Wait:Q", title="Wait (ticks)",
                     scale=alt.Scale(domain=[0, max_wait * 1.25]),
                     axis=alt.Axis(values=list(range(0, max_wait + 1)), format="d")),
-            tooltip=["Patient", "Risk", "Phase", alt.Tooltip("Wait:Q", title="Wait (t)")],
+            tooltip=["Patient", "Risk", "Phase", alt.Tooltip("Wait:Q", title="Wait (ticks)")],
         )
         wait_bars = wait_base.mark_bar(cornerRadiusEnd=4, height={"band": 0.7}).encode(
             color=alt.Color(
@@ -1728,39 +1481,22 @@ def _render_dashboard(state: Any, result: dict) -> None:
         wait_chart = (wait_bars + wait_labels).properties(height=max(120, 26 * len(waits)))
         st.altair_chart(_chart_axis_config(wait_chart), width="stretch")
 
-    with st.expander("History table"):
-        table = frame[
-            ["step", "time", "event", "Waiting", "Under treatment", "Transferred to ICU",
-             "Discharged", "urgent_waiting", "avg_wait", "longest_wait", *capacity_keys]
-        ].rename(
-            columns={
-                "step": "Cycle", "time": "Time", "event": "Trigger",
-                "urgent_waiting": "Critical/High waiting", "avg_wait": "Avg wait",
-                "longest_wait": "Longest wait",
-            }
-        )
-        st.dataframe(table, width="stretch", hide_index=True)
-
-    if now["Waiting"]:
-        _render_why_waiting_list(state, result["requirements"])
-
 
 def _render_overview(state: Any, result: dict) -> None:
     requirements = result["requirements"]
-    patients = list(state.patients.values())
+    _intro(
+        "The department at the current tick: patient flow, free resources, risk levels "
+        "and who is waiting, followed by the last event and the history of every cycle."
+    )
 
-    _section_label("Patients")
-    patient_statuses = {
-        "Waiting": sum(p.status == "waiting" for p in patients),
-        "Under treatment": sum(p.status == "under_treatment" for p in patients),
-        "Transferred to ICU": sum(p.status == "transferred" for p in patients),
-        "Discharged": sum(p.status == "discharged" for p in patients),
-    }
-    summary = st.columns(4)
-    for column, (label, count) in zip(summary, patient_statuses.items()):
-        column.metric(label, count)
+    _section(
+        "Patient flow",
+        "Waits are counted in ticks. The clock moves one tick per event, so waits stay "
+        "at 0 until a patient is still waiting when the next event happens.",
+    )
+    _render_flow_metrics(state, result)
 
-    _section_label("Resource availability (free / total)")
+    _section("Resources", "Free units out of all units, including those out of service.")
     beds_by_type = {
         bed_type: [bed for bed in state.beds.values() if bed.type == bed_type]
         for bed_type in ("ICU", "ER")
@@ -1780,38 +1516,14 @@ def _render_overview(state: Any, result: dict) -> None:
 
     _render_risk_summary(requirements)
     _render_patient_queue(state, requirements)
+    _render_last_event_summary()
 
-    st.subheader("Current hospital state")
-    current_assignments = [
-        {
-            "Patient": patient_id,
-            "Status": _patient_status(state.patients[patient_id].status),
-            "Risk": requirements.get(patient_id, {}).get("risk", "-"),
-            "Doctor": assignment.get("doctor") or "-",
-            "Bed": assignment.get("bed") or "-",
-            "Room": assignment.get("room") or "-",
-        }
-        for patient_id, assignment in state.assignments.items()
-        if patient_id in state.patients
-    ]
-    if current_assignments:
-        st.dataframe(current_assignments, width="stretch", hide_index=True)
-    else:
-        st.caption(
-            "No assignments executed in the current state. "
-            "Proposed allocations are shown in the Decision view."
-        )
-
-    _render_last_event_report(state)
-
-    if result["plan_valid"] is not None:
-        valid, reason = result["plan_valid"]
-        if valid and result.get("execution", {}).get("executed"):
-            st.success("Plan is valid and was executed; the hospital state has been updated.")
-        elif valid:
-            st.success(reason)
-        else:
-            st.error(reason)
+    _section(
+        "Trends",
+        "Recorded after every decision cycle: scenario load, each event and each "
+        "resource change. The deltas in Patient flow compare with the previous cycle.",
+    )
+    _render_trends(state, result)
 
 
 def _intro(text: str) -> None:
@@ -1845,66 +1557,32 @@ def _discharge_event(state: Any, patient_id: str) -> dict:
     }
 
 
-def _discharge_bar(agent: Agent, state: Any, result: dict, view: str) -> None:
-    """Pick any active patient and discharge them; the agent replans at once."""
-    active = [p for p in state.patients.values() if p.status != "discharged"]
-    if not active:
-        return
-    requirements = result["requirements"]
-    with st.container(border=True):
-        columns = st.columns([1.3, 3, 1.3], vertical_alignment="bottom")
-        columns[0].markdown("**Discharge a patient**")
-        patient_id = columns[1].selectbox(
-            "Patient to discharge",
-            [p.id for p in active],
-            format_func=lambda pid: (
-                f"{pid} — {_patient_status(state.patients[pid].status)} · "
-                f"{requirements.get(pid, {}).get('risk', 'no risk estimate')}"
-                + (
-                    " · holds " + ", ".join(
-                        v for v in state.assignments.get(pid, {}).values() if v
-                    )
-                    if state.assignments.get(pid)
-                    else ""
-                )
-            ),
-            key=f"discharge_pick_{view}",
-            label_visibility="collapsed",
-        )
-        if columns[2].button("Discharge and replan", key=f"discharge_go_{view}", width="stretch"):
-            _submit_event(agent, _discharge_event(state, patient_id), redirect=view)
-        st.caption(
-            "The patient leaves, their doctor, bed and room are released, and the agent "
-            "immediately reallocates them to the waiting queue."
-        )
-
-
-def _render_hospital_3d(agent: Agent, state: Any, result: dict) -> None:
-    _intro(
-        "Live floor plan of the emergency department. Drag to orbit, scroll to zoom, "
-        "hover a patient to open their record, click to focus. After each event, "
-        "patients and doctors walk from where they were to where the new plan puts them."
+def _render_live(state: Any, result: dict) -> None:
+    view = st.segmented_control(
+        "Live view", ["3D floor plan", "Bedside monitors"], default="3D floor plan",
+        required=True, key="live_view", label_visibility="collapsed",
     )
-    render_hospital_3d(_hospital_payload(state, result))
-    _discharge_bar(agent, state, result, "Hospital 3D")
+    payload = _hospital_payload(state, result)
+    if view == "Bedside monitors":
+        _intro(
+            "Bedside monitors for every patient. Waveforms run at each patient's heart and "
+            "breathing rate; values outside safe ranges blink. Use “Replay history” to step "
+            "through the recorded readings the DL model reads."
+        )
+        render_monitor_wall(payload)
+        return
+    _intro(
+        "Floor plan of the emergency department. Drag to orbit, scroll to zoom, hover a "
+        "patient to open their record, click to focus. After each event, patients and "
+        "doctors walk from where they were to where the new plan puts them."
+    )
+    render_hospital_3d(payload)
     report = st.session_state.get("last_event_report")
     if report:
-        st.markdown(
-            f"**Last event · {EVENT_LABELS[report['event']['type']]}** "
-            f"(time {report['event']['time']}): {report['description']}"
+        st.caption(
+            f"Last event · {EVENT_LABELS[report['event']['type']]} "
+            f"(tick {report['event']['time']}). Details are on the Overview."
         )
-        _render_plan_diff(report.get("plan_diff"))
-    _render_why_waiting_list(state, result["requirements"])
-
-
-def _render_monitors(agent: Agent, state: Any, result: dict) -> None:
-    _intro(
-        "Bedside monitors for every patient. Waveforms run at each patient's heart and "
-        "breathing rate; values outside safe ranges blink. Use “Replay history” to step "
-        "through the recorded readings the DL model reads."
-    )
-    _discharge_bar(agent, state, result, "Monitors")
-    render_monitor_wall(_hospital_payload(state, result))
 
 
 def _next_patient_id(state: Any) -> str:
@@ -1958,7 +1636,7 @@ def _render_admit(agent: Agent, state: Any) -> None:
     form_column, preview_column = st.columns([1.1, 1], gap="large")
     with form_column:
         with st.container(border=True):
-            _step_head(1, "Identity & arrival", "Unique ID, age and simulation time")
+            _step_head(1, "Identity & arrival", "Unique ID, age and arrival tick")
             cols = st.columns([1.2, 1, 1])
             patient_id = cols[0].text_input("Patient ID", key=key("id")).strip()
             age = cols[1].number_input(
@@ -1966,7 +1644,7 @@ def _render_admit(agent: Agent, state: Any) -> None:
                 step=1, key=key("age"),
             )
             arrival = cols[2].number_input(
-                "Arrival time", min_value=state.time, step=1, key=key("time"),
+                "Arrival tick", min_value=state.time, step=1, key=key("time"),
             )
         with st.container(border=True):
             _step_head(2, "Presenting symptoms", "Select all that apply", 80)
@@ -2021,7 +1699,7 @@ def _render_admit(agent: Agent, state: Any) -> None:
             "Admit patient and replan", type="primary", disabled=bool(id_error),
             width="stretch", key=key("admit"),
         )
-        st.caption("After admission you are taken to the 3D view to watch the patient arrive.")
+        st.caption("After admission you are taken to the Live view to watch the patient arrive.")
 
     if admit:
         event = {
@@ -2030,7 +1708,7 @@ def _render_admit(agent: Agent, state: Any) -> None:
             "payload": {"patient": {**features, "id": patient_id, "vitals_history": []}},
         }
         st.session_state.intake_n = form_id + 1  # fresh form next time
-        if not _submit_event(agent, event, redirect="Hospital 3D"):
+        if not _submit_event(agent, event, redirect="Live"):
             st.session_state.intake_n = form_id
 
 
@@ -2063,7 +1741,7 @@ def _resource_editor(category: str, rows: list, version: int, choices: Any) -> l
     return edited.to_dict("records")
 
 
-def _render_settings(agent: Agent, state: Any) -> None:
+def _render_resources_editor(agent: Agent, state: Any) -> None:
     version = st.session_state.setdefault("settings_version", 0)
     flash = st.session_state.pop("settings_flash", None)
     flash_diff = st.session_state.pop("settings_flash_diff", None)
@@ -2072,16 +1750,20 @@ def _render_settings(agent: Agent, state: Any) -> None:
         if flash_diff:
             _render_plan_diff(flash_diff)
 
-    _section_label("Hospital resources")
     _intro(
-        "Add, remove or take resources out of service. Add a row at the bottom of a "
-        "table (leave the ID empty to number it automatically). Changes are previewed "
-        "before they are applied."
+        "Each tab shows how many units are free, who holds each one, and lets you add, "
+        "remove or take resources out of service. Add a row at the bottom of a table "
+        "(leave the ID empty to number it automatically). Changes are previewed before "
+        "they are applied."
     )
     config = config_from_state(state)
-    tabs = st.tabs(
-        [f"{spec['label']} · {len(config[category])}" for category, spec in CATEGORIES.items()]
-    )
+
+    def tab_label(category: str, spec: dict) -> str:
+        items = list(getattr(state, category).values())
+        free = sum(item.available for item in items)
+        return f"{spec['label']} · {free}/{len(items)} free"
+
+    tabs = st.tabs([tab_label(category, spec) for category, spec in CATEGORIES.items()])
     edited = {}
     for tab, category in zip(tabs, CATEGORIES):
         with tab:
@@ -2096,7 +1778,7 @@ def _render_settings(agent: Agent, state: Any) -> None:
         new_state, report = None, None
     if report is not None and report.has_changes:
         with st.container(border=True):
-            st.markdown("**Pending changes**")
+            _subhead("Pending changes")
             st.markdown("\n".join(f"- {line}" for line in describe_report(report)))
             if st.button("Apply changes and replan", type="primary", key=f"apply_cfg_{version}"):
                 st.session_state.ui_previous_locations = entity_locations(state)
@@ -2110,33 +1792,38 @@ def _render_settings(agent: Agent, state: Any) -> None:
     elif report is not None:
         st.caption("No pending changes.")
 
-    _section_label("Decision engine")
+
+def _render_search_method(agent: Agent) -> None:
+    _section(
+        "Search method",
+        "Both find the cheapest allocation; A* uses a heuristic to expand fewer states. "
+        "A new method applies from the next decision cycle.",
+    )
     current = st.session_state.get("search_method", "astar")
-    columns = st.columns([2, 1])
+    columns = st.columns([2, 1], vertical_alignment="bottom")
     method = columns[0].radio(
         "Allocation search", list(SEARCH_METHODS), format_func=SEARCH_METHODS.get,
         index=list(SEARCH_METHODS).index(current), horizontal=True, key="search_choice",
+        label_visibility="collapsed",
     )
     if method != current and columns[1].button("Use this method", key="apply_search"):
         st.session_state.search_method = method
         st.session_state.agent = Agent.with_project_modules(agent.state, search_method=method)
         st.session_state.last_result = st.session_state.agent.run_cycle()
         st.rerun()
-    st.caption(
-        "Both find the cheapest allocation; A* uses a heuristic to expand fewer states. "
-        "The method applies from the next decision cycle."
-    )
 
-    _section_label("Simulation")
+
+def _render_simulation_controls(state: Any) -> None:
     columns = st.columns(2)
     columns[0].download_button(
-        "Download hospital as scenario JSON",
+        "Download state",
         data=json.dumps(state_to_scenario(state), indent=2),
         file_name="hospital_scenario.json",
         mime="application/json",
         width="stretch",
+        help="Save the current hospital as a scenario JSON file.",
     )
-    if columns[1].button("Restart scenario from the beginning", width="stretch"):
+    if columns[1].button("Restart", width="stretch", help="Reload the scenario from the beginning."):
         st.session_state.pop("scenario_key", None)
         st.rerun()
 
@@ -2244,17 +1931,20 @@ def main() -> None:
     agent = st.session_state.agent
     state = agent.state
     result = st.session_state.last_result
-    st.markdown(
+    strip_column, controls_column = st.columns([3, 1], vertical_alignment="center")
+    strip_column.markdown(
         f"""
         <div class="scenario-strip">
             <span class="scenario-live"><span class="scenario-dot"></span>Simulation running</span>
             <span><strong>Scenario:</strong> {escape(scenario_name)}</span>
-            <span><strong>Simulation time:</strong> {state.time}</span>
+            <span title="The simulation clock. It advances only when an event is applied."><strong>Clock:</strong> tick {state.time}</span>
             <span><strong>Patients:</strong> {len(state.patients)}</span>
         </div>
         """,
         unsafe_allow_html=True,
     )
+    with controls_column:
+        _render_simulation_controls(state)
 
     redirect = st.session_state.pop("redirect_to", None)
     if redirect in NAV_STEPS:
@@ -2270,28 +1960,15 @@ def main() -> None:
         key="app_step",
     )
 
-    if step == "Overview":
-        _render_overview(state, result)
-    elif step == "Dashboard":
-        _render_dashboard(state, result)
-    elif step == "Hospital 3D":
-        _render_hospital_3d(agent, state, result)
-    elif step == "Monitors":
-        _render_monitors(agent, state, result)
-    elif step == "Admit patient":
-        _render_admit(agent, state)
-    elif step == "Settings":
-        _render_settings(agent, state)
-    elif step == "Patients":
-        _render_patients(state, result["requirements"], agent)
-    elif step == "Resources":
-        _render_resources(state)
-    elif step == "Reasoning":
-        _render_reasoning(agent, result)
-    elif step == "Decision":
-        _render_decision(state, result)
-    else:
-        _render_event_form(agent, state)
+    views = {
+        "Overview": lambda: _render_overview(state, result),
+        "Live": lambda: _render_live(state, result),
+        "Patients": lambda: _render_patients(state, result),
+        "Admit": lambda: _render_admit(agent, state),
+        "Update": lambda: _render_update(agent, state, result),
+        "Agent": lambda: _render_agent(agent, state, result),
+    }
+    views[step]()
 
     _render_footer()
 

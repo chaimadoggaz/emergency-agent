@@ -58,7 +58,7 @@ def test_missing_resource_type_suggests_adding_one():
     requirements = {"P2": {"risk": "High", "room": "Radiology"}}
     reason = waiting_reasons(_state(), requirements)["P2"]
     assert "no Radiology room at all" in reason["summary"]
-    assert reason["fixes"] == ["Add a Radiology room in Settings."]
+    assert reason["fixes"] == ["Add a Radiology room in Update → Resources."]
 
 
 def test_only_waiting_patients_are_explained():

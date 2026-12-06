@@ -97,11 +97,11 @@ def _a(noun: str) -> str:
 def _fixes(slot: dict, patient_risk: str) -> List[str]:
     label = slot["label"]
     if slot["total"] == 0:
-        return [f"Add {_a(label)} in Settings."]
+        return [f"Add {_a(label)} in Update → Resources."]
     fixes = []
     if slot["out_of_service"]:
         ids = ", ".join(slot["out_of_service"])
-        fixes.append(f"Bring {ids} back into service in Settings.")
+        fixes.append(f"Bring {ids} back into service in Update → Resources.")
     rank = RISK_RANK.get(patient_risk, 0)
     lower = [u for u in slot["in_use"] if RISK_RANK.get(u["risk"], 0) < rank]
     if lower:
@@ -111,7 +111,10 @@ def _fixes(slot: dict, patient_risk: str) -> List[str]:
             "the agent never takes resources from a patient already being treated."
         )
     elif slot["in_use"]:
-        fixes.append(f"Discharge a patient holding {_a(label)}, or add one in Settings.")
+        fixes.append(
+            f"Discharge a patient holding {_a(label)} (Update → Patient), "
+            "or add one in Update → Resources."
+        )
     return fixes
 
 

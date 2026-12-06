@@ -1,4 +1,4 @@
-"""Edit the hospital's resources (Settings view) without breaking assignments.
+"""Edit the hospital's resources (Update → Resources view) without breaking assignments.
 
 Pure functions: ``config_from_state`` produces editable rows, ``apply_config``
 validates edited rows and returns a new state plus a summary of the changes.
@@ -23,7 +23,7 @@ SPECIALTIES = [
     "General",
 ]
 
-# Order matters: it is the tab order in the Settings view.
+# Order matters: it is the tab order in the Update → Resources view.
 CATEGORIES: Dict[str, Dict[str, Any]] = {
     "doctors": {"label": "Doctors", "kind_label": "Specialty", "choices": SPECIALTIES},
     "nurses": {"label": "Nurses", "kind_label": None, "choices": None},
